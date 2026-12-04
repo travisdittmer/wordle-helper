@@ -3,7 +3,7 @@
 // allowed_words source: 3b1b/videos
 
 export const WORDLIST_META = {
-  generatedAt: "2026-12-03T05:20:56.497Z",
+  generatedAt: "2026-12-04T06:08:11.293Z",
   possibleWordsCount: 2394,
   allowedWordsCount: 14855,
   appendedFromAnswersByDateCount: 85,
