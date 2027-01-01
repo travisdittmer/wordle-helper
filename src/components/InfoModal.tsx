@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect } from 'react';
+import { Modal } from './Modal';
 import { EXACT_LIMIT, EXPANDED_LIMIT } from '@/lib/wordle/endgame';
 
 interface InfoModalProps {
@@ -8,22 +8,14 @@ interface InfoModalProps {
 }
 
 export function InfoModal({ onClose }: InfoModalProps) {
-  useEffect(() => {
-    document.body.style.overflow = 'hidden';
-    return () => { document.body.style.overflow = ''; };
-  }, []);
-
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto overscroll-contain bg-black/50 px-4 py-12" onClick={onClose}>
-      <div
-        className="w-full max-w-lg rounded-xl border border-zinc-200 bg-white p-6 shadow-lg dark:border-zinc-700 dark:bg-zinc-900"
-        onClick={(e) => e.stopPropagation()}
-      >
+    <Modal titleId="help-title" onClose={onClose}>
+      <div className="p-5">
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold">How it works</h2>
+          <h2 id="help-title" className="text-lg font-semibold">How it works</h2>
           <button
             onClick={onClose}
-            className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200"
+            className="size-11 text-zinc-600 dark:text-zinc-300 hover:text-zinc-600 dark:hover:text-zinc-200"
             aria-label="Close"
           >
             ✕
@@ -34,8 +26,23 @@ export function InfoModal({ onClose }: InfoModalProps) {
           <div>
             <span className="font-medium">Getting started</span>
             <p className="mt-1 text-zinc-500 dark:text-zinc-400">
-              Type your guess (or use the solver&rsquo;s suggestion), tap the tiles to match
-              the colors Wordle showed you, then hit Apply. Repeat until solved.
+              Play the suggested word in Wordle or choose “Played another word?” to enter your own.
+              Tap tiles to cycle through gray, yellow and green, then select Get next guess.
+              This browser saves your progress for today when storage is available.
+            </p>
+          </div>
+          <div>
+            <span className="font-medium">Corrections and symbols</span>
+            <p className="mt-1 text-zinc-600 dark:text-zinc-400">
+              Select an earlier guess to change its word or colors. Later guesses stay if they still fit.
+              Turn on Feedback symbols under More options to mark gray with ×, yellow with ↔ and green with ✓.
+            </p>
+          </div>
+          <div>
+            <span className="font-medium">Keyboard controls</span>
+            <p className="mt-1 text-zinc-600 dark:text-zinc-400">
+              Tab to a tile. Press Space to cycle colors, or 0 for gray, 1 for yellow and 2 for green.
+              Use the arrow keys to move between tiles. Enter in the word field submits your feedback.
             </p>
           </div>
 
@@ -85,6 +92,6 @@ export function InfoModal({ onClose }: InfoModalProps) {
           </div>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }

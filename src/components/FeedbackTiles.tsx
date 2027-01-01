@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Tile } from '@/lib/wordle/feedback';
 
 const TILE_ORDER: Tile[] = ['B', 'Y', 'G'];
@@ -13,9 +13,9 @@ function nextTile(t: Tile): Tile {
 function tileClass(t: Tile): string {
   switch (t) {
     case 'G':
-      return 'bg-emerald-600 border-emerald-700 text-white shadow-emerald-900/30';
+      return 'bg-emerald-700 border-emerald-700 text-white shadow-emerald-900/30';
     case 'Y':
-      return 'bg-amber-500 border-amber-600 text-white shadow-amber-900/30';
+      return 'bg-amber-500 border-amber-600 text-zinc-950 shadow-amber-900/30';
     case 'B':
     default:
       return 'bg-zinc-300 border-zinc-400 text-zinc-900 dark:bg-zinc-700 dark:border-zinc-600 dark:text-zinc-50 shadow-zinc-900/10';
@@ -39,49 +39,60 @@ interface FeedbackTilesProps {
 }
 
 export function FeedbackTiles({ tiles, guess, onTilesChange, onClear }: FeedbackTilesProps) {
+  const buttons = useRef<(HTMLButtonElement | null)[]>([]);
   const allDefault = tiles.every((t) => t === 'B');
   const [bouncingIdx, setBouncingIdx] = useState<number | null>(null);
 
-  function handleTileTap(i: number) {
-    onTilesChange(tiles.map((x, j) => (j === i ? nextTile(x) : x)));
+  function handleTileTap(i: number, color = nextTile(tiles[i])) {
+    onTilesChange(tiles.map((x, j) => (j === i ? color : x)));
     setBouncingIdx(i);
     setTimeout(() => setBouncingIdx(null), 200);
   }
 
   return (
-    <div>
-      <div className="flex items-center gap-2">
-        <div className="flex gap-2">
-          {tiles.map((t, i) => (
-            <div key={i} className="flex flex-col items-center">
-              <button
-                onClick={() => handleTileTap(i)}
-                className={`h-12 w-12 rounded-lg text-lg font-bold shadow-md transition-all duration-150 ${tileClass(t)} ${allDefault ? 'border-2' : 'border'} ${bouncingIdx === i ? 'scale-110' : 'active:scale-95'}`}
-                style={bouncingIdx === i ? { transition: 'transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1)' } : undefined}
-                aria-label={`Tile ${i + 1}: ${tileName(t)}. Tap to change.`}
-              >
-                {guess[i]?.toUpperCase() ?? ''}
-              </button>
-              {!allDefault && (
-                <span className="mt-1 text-[10px] text-zinc-500 dark:text-zinc-400">{tileName(t)}</span>
-              )}
-            </div>
-          ))}
-        </div>
+    <div className="max-w-sm">
+      <div className="grid grid-cols-5 gap-1.5 sm:gap-2">
+        {tiles.map((t, i) => (
+          <div key={i} className="flex flex-col items-center">
+            <button
+              ref={el => { buttons.current[i] = el; }}
+              data-mark={guess[i] ? t : undefined}
+              disabled={!guess[i]}
+              onClick={() => handleTileTap(i)}
+              onKeyDown={e => {
+                if (e.altKey || e.metaKey || e.ctrlKey) return;
+                if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+                  e.preventDefault();
+                  buttons.current[i + (e.key === 'ArrowRight' ? 1 : -1)]?.focus();
+                } else if (/^[012]$/.test(e.key)) {
+                  e.preventDefault();
+                  handleTileTap(i, TILE_ORDER[Number(e.key)]);
+                }
+              }}
+              className={`aspect-square w-full rounded-lg border text-xl font-bold shadow-sm transition-[transform,background-color,border-color] duration-150 ${tileClass(t)} ${bouncingIdx === i ? 'scale-105' : 'active:scale-95'}`}
+              style={bouncingIdx === i ? { transition: 'transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1)' } : undefined}
+              aria-label={`Tile ${i + 1}, ${guess[i]?.toUpperCase() ?? 'empty'}: ${tileName(t)}. Space cycles colors. 0 gray, 1 yellow, 2 green.`}
+            >
+              {guess[i]?.toUpperCase() ?? ''}
+            </button>
+            {!allDefault && (
+              <span className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">{tileName(t)}</span>
+            )}
+          </div>
+        ))}
+      </div>
+      <div className="flex min-h-11 items-center justify-between gap-2 text-[13px] text-zinc-600 dark:text-zinc-300">
+        <span>Tap to change colors.</span>
         {onClear && (
           <button
             onClick={onClear}
-            className="ml-1 self-start mt-3 text-xs text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300 underline-offset-2 hover:underline"
+            disabled={allDefault}
+            className="min-h-11 shrink-0 px-1 font-medium underline-offset-2 enabled:hover:underline disabled:text-zinc-500 dark:disabled:text-zinc-400"
           >
-            Clear
+            Clear colors
           </button>
         )}
       </div>
-      {allDefault && (
-        <div className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">
-          Tap each tile to set the color Wordle showed you
-        </div>
-      )}
     </div>
   );
 }

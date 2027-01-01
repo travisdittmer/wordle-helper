@@ -13,7 +13,6 @@ interface ExploreAlternativesProps {
   guesses: GuessEntry[];
   candidateSet: Set<string>;
   onSelectGuess: (guess: string) => void;
-  candidateCount: number;
   totalCount: number;
   showSpeedNote: boolean;
 }
@@ -23,7 +22,7 @@ function classifyGuess(g: GuessEntry, candidateSet: Set<string>): string | null 
   return 'probe';
 }
 
-export function ExploreAlternatives({ open, onOpenChange, guesses, candidateSet, onSelectGuess, candidateCount, totalCount, showSpeedNote }: ExploreAlternativesProps) {
+export function ExploreAlternatives({ open, onOpenChange, guesses, candidateSet, onSelectGuess, totalCount, showSpeedNote }: ExploreAlternativesProps) {
   const [count, setCount] = useState(10);
   const [isPending, startTransition] = useTransition();
 
@@ -33,33 +32,33 @@ export function ExploreAlternatives({ open, onOpenChange, guesses, candidateSet,
     <div>
       <button
         onClick={() => startTransition(() => onOpenChange(!open))}
-        className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-sm text-zinc-500 hover:text-zinc-700 hover:bg-zinc-100 dark:hover:text-zinc-300 dark:hover:bg-zinc-900/50 transition-colors"
+        className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 py-2.5 text-sm text-zinc-600 dark:text-zinc-300 hover:text-zinc-700 hover:bg-zinc-100 dark:hover:text-zinc-300 dark:hover:bg-zinc-900/50 transition-colors"
       >
         <span className={`inline-block text-[10px] transition-transform duration-150 ${open ? 'rotate-90' : ''}`}>&#9654;</span>
         <span className="font-medium">Explore alternatives</span>
-        <span className="ml-auto text-xs text-zinc-500">{totalCount.toLocaleString()} legal guesses &middot; {candidateCount.toLocaleString()} candidates</span>
+        <span className="ml-auto hidden text-[13px] text-zinc-600 dark:text-zinc-400 sm:inline">{totalCount.toLocaleString()} legal guesses</span>
       </button>
 
       {open && isPending && (
         <div className="mt-1 flex items-center justify-center rounded-xl border border-zinc-200 bg-white p-6 dark:border-zinc-800/50 dark:bg-zinc-950">
-          <span className="text-xs text-zinc-500 animate-pulse">Scoring guesses&hellip;</span>
+          <span className="text-xs text-zinc-600 dark:text-zinc-400 animate-pulse">Scoring guesses&hellip;</span>
         </div>
       )}
 
       {open && !isPending && (
         <div className="mt-1 rounded-xl border border-zinc-200 bg-white p-3 dark:border-zinc-800/50 dark:bg-zinc-950">
           <div className="flex items-center justify-between mb-3">
-            <div className="text-xs text-zinc-500">
+            <div className="text-xs text-zinc-600 dark:text-zinc-400">
               Ranked by information gain
             </div>
             <div className="flex items-center gap-1.5 text-xs">
-              <label htmlFor="alt-count" className="text-zinc-500">Show</label>
+              <label htmlFor="alt-count" className="text-zinc-600 dark:text-zinc-400">Show</label>
               <input
                 id="alt-count"
                 type="number"
                 value={count}
                 onChange={(e) => setCount(Math.max(1, Math.min(50, Number(e.target.value) || 10)))}
-                className="w-14 rounded-md border border-zinc-300 dark:border-zinc-700 bg-transparent px-2 py-1 text-sm tabular-nums"
+                className="min-h-11 w-14 rounded-md border border-zinc-300 dark:border-zinc-700 bg-transparent px-2 py-1 text-sm tabular-nums"
                 min={1}
                 max={50}
               />
@@ -70,10 +69,10 @@ export function ExploreAlternatives({ open, onOpenChange, guesses, candidateSet,
             {visible.map((x) => {
               const tag = classifyGuess(x, candidateSet);
               return (
-                <li key={x.guess} className="flex items-center justify-between rounded-lg px-2.5 py-2 hover:bg-zinc-100 dark:hover:bg-zinc-900/50 transition-colors">
+                <li key={x.guess} className="flex items-center justify-between rounded-lg px-2.5 hover:bg-zinc-100 dark:hover:bg-zinc-900/50 transition-colors">
                   <div className="flex items-center gap-2.5">
                     <button
-                      className="font-mono text-sm font-semibold tracking-wide underline-offset-2 hover:underline"
+                      className="min-h-11 font-mono text-sm font-semibold tracking-wide underline-offset-2 hover:underline"
                       onClick={() => onSelectGuess(x.guess)}
                       title="Use this guess"
                     >
@@ -85,7 +84,7 @@ export function ExploreAlternatives({ open, onOpenChange, guesses, candidateSet,
                       </span>
                     )}
                   </div>
-                  <span className="font-mono text-xs tabular-nums text-zinc-500">{x.score.toFixed(2)}</span>
+                  <span className="font-mono text-xs tabular-nums text-zinc-600 dark:text-zinc-400">{x.score.toFixed(2)}</span>
                 </li>
               );
             })}

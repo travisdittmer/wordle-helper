@@ -1,8 +1,10 @@
 'use client';
 
-import { useEffect, useCallback, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import type { Pattern } from '@/lib/wordle/feedback';
-import { analyzeGuess, letterCoverage, type GuessAnalysis, type LetterCoverageResult } from '@/lib/wordle/analysis';
+import { Modal } from './Modal';
+import { analyzeGuess, explainGuess, formatPercent, letterCoverage, type GuessAnalysis, type LetterCoverageResult } from '@/lib/wordle/analysis';
+import { turnsLeft } from '@/lib/wordle/game';
 import { scoreGuessWeightedEntropy } from '@/lib/wordle/solver';
 
 interface AnalysisDrawerProps {
@@ -17,39 +19,25 @@ interface AnalysisDrawerProps {
 }
 
 function TileSquare({ tile }: { tile: string }) {
-  const bg = tile === 'G' ? 'bg-green-600' : tile === 'Y' ? 'bg-yellow-500' : 'bg-zinc-300 dark:bg-zinc-700';
-  return <span className={`inline-block h-4 w-4 rounded-sm ${bg}`} />;
+  const bg = tile === 'G' ? 'bg-emerald-700 text-white' : tile === 'Y' ? 'bg-amber-500 text-zinc-950' : 'bg-zinc-300 text-zinc-900 dark:bg-zinc-700 dark:text-white';
+  return <span data-mark={tile} className={`pattern-square inline-block h-4 w-4 rounded-sm ${bg}`} />;
 }
 
 function PatternOutcomes({ analysis, guess }: { analysis: GuessAnalysis; guess: string }) {
   const [expanded, setExpanded] = useState(false);
 
-  // Sort by candidates remaining (descending), solved last
-  const sorted = useMemo(() => {
-    return [...analysis.partitions].sort((a, b) => {
-      if (a.pattern === 'GGGGG') return 1;
-      if (b.pattern === 'GGGGG') return -1;
-      return b.candidates.length - a.candidates.length;
-    });
-  }, [analysis.partitions]);
-
+  // analyzeGuess orders patterns by descending probability.
+  const sorted = analysis.partitions;
   const threshold = 25;
   const showAll = sorted.length <= threshold || expanded;
   const visible = showAll ? sorted : sorted.slice(0, 15);
   const hiddenCount = sorted.length - visible.length;
   const totalWeight = sorted.reduce((sum, p) => sum + p.totalWeight, 0);
 
-  // Precompute display percentages using largest-remainder rounding so they sum to 100
-  const displayPcts = useMemo(() => {
-    if (totalWeight <= 0) return sorted.map(() => 0);
-    const fractions = sorted.map(p => p.totalWeight / totalWeight);
-    return roundPcts(fractions);
-  }, [sorted, totalWeight]);
-
   return (
     <section>
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-zinc-500 mb-3">
-        If you guess {guess.toUpperCase()}...
+      <h3 className="text-xs font-semibold uppercase tracking-wide text-zinc-600 dark:text-zinc-400 mb-3">
+        Most likely colors for {guess.toUpperCase()}
       </h3>
       <div className="space-y-0">
         {visible.map((p, idx) => {
@@ -72,7 +60,7 @@ function PatternOutcomes({ analysis, guess }: { analysis: GuessAnalysis; guess: 
               </div>
               {/* Row content */}
               <div className="flex flex-1 items-center gap-2 py-1.5">
-                <div className="flex gap-0.5">
+                <div className="flex gap-0.5" role="img" aria-label={p.pattern.split('').map(t => t === 'G' ? 'green' : t === 'Y' ? 'yellow' : 'gray').join(', ')}>
                   {p.pattern.split('').map((tile, i) => (
                     <TileSquare key={i} tile={tile} />
                   ))}
@@ -81,7 +69,7 @@ function PatternOutcomes({ analysis, guess }: { analysis: GuessAnalysis; guess: 
                 <span className={`flex-1 ${isSolve ? 'text-green-600 dark:text-green-400 font-medium' : 'text-zinc-700 dark:text-zinc-300'}`}>
                   {outcomeText}
                 </span>
-                <span className="text-zinc-400 dark:text-zinc-600 tabular-nums text-[10px]">{displayPcts[idx] === 0 ? '0%' : displayPcts[idx] < 1 ? '<1%' : `${displayPcts[idx]}%`}</span>
+                <span className="text-zinc-600 dark:text-zinc-300 tabular-nums text-xs">{formatPercent(totalWeight ? p.totalWeight / totalWeight : 0)}</span>
               </div>
             </div>
           );
@@ -94,7 +82,7 @@ function PatternOutcomes({ analysis, guess }: { analysis: GuessAnalysis; guess: 
             </div>
             <button
               onClick={() => setExpanded(true)}
-              className="py-1.5 text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300 underline-offset-2 hover:underline"
+              className="min-h-11 text-zinc-600 dark:text-zinc-300 hover:text-zinc-700 dark:hover:text-zinc-300 underline-offset-2 hover:underline"
             >
               {hiddenCount} more outcome{hiddenCount === 1 ? '' : 's'}...
             </button>
@@ -108,7 +96,7 @@ function PatternOutcomes({ analysis, guess }: { analysis: GuessAnalysis; guess: 
 function LetterCoverageSection({ coverage, guess }: { coverage: LetterCoverageResult; guess: string }) {
   return (
     <section>
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-zinc-500 mb-2">
+      <h3 className="text-xs font-semibold uppercase tracking-wide text-zinc-600 dark:text-zinc-400 mb-2">
         Letter coverage
       </h3>
       <div className="flex gap-1.5">
@@ -133,6 +121,7 @@ function LetterCoverageSection({ coverage, guess }: { coverage: LetterCoverageRe
           return (
             <div
               key={i}
+              data-mark={status === 'correct' ? 'G' : status === 'present' ? 'Y' : status === 'absent' ? 'B' : undefined}
               className={`flex h-10 w-10 items-center justify-center rounded-lg border font-mono text-sm font-bold ${bg} ${textColor}`}
             >
               {letter.toUpperCase()}
@@ -140,158 +129,48 @@ function LetterCoverageSection({ coverage, guess }: { coverage: LetterCoverageRe
           );
         })}
       </div>
-      {coverage.newLetters.length > 0 && (
-        <p className="mt-2 text-xs text-zinc-400">
-          Tests {coverage.newLetters.length} new letter{coverage.newLetters.length === 1 ? '' : 's'}:{' '}
-          {coverage.newLetters.map(l => l.toUpperCase()).join(', ')}
-        </p>
-      )}
-      {coverage.newLetters.length === 0 && (
-        <p className="mt-2 text-xs text-zinc-400">
-          All letters previously tested
-        </p>
-      )}
+      <p className="mt-2 text-[13px] text-zinc-600 dark:text-zinc-300">
+        {coverage.newLetters.length ? `New letters · ${coverage.newLetters.join(', ').toUpperCase()}` : 'All letters previously tested'}
+      </p>
     </section>
   );
 }
 
-/**
- * Largest-remainder rounding: round fractions to integers that sum to 100.
- * Each input is a proportion (0–1). Returns integer percentages.
- */
-function roundPcts(fractions: number[]): number[] {
-  const raw = fractions.map(f => f * 100);
-  const floored = raw.map(r => Math.floor(r));
-  const remainder = 100 - floored.reduce((a, b) => a + b, 0);
-  // Distribute remainder to entries with largest fractional parts
-  const indexed = raw.map((r, i) => ({ i, frac: r - floored[i] }));
-  indexed.sort((a, b) => b.frac - a.frac);
-  for (let j = 0; j < remainder; j++) {
-    floored[indexed[j].i]++;
-  }
-  return floored;
-}
-
-function fmtScore(v: number): string {
-  return `${v.toFixed(2)} bits`;
-}
-
-function StatsSummary({ analysis, score, guess, candidateCount, comparisonGuess, comparisonAnalysis, comparisonScore }: {
+function StatsSummary({ analysis, guess, compared }: {
   analysis: GuessAnalysis;
-  score: number;
   guess: string;
-  candidateCount: number;
-  comparisonGuess?: string;
-  comparisonAnalysis?: GuessAnalysis;
-  comparisonScore?: number;
+  compared?: { guess: string; analysis: GuessAnalysis };
 }) {
-  const isComparison = comparisonGuess != null && comparisonAnalysis != null;
-
-  // Compute solve chance display using the same sort order + rounding as PatternOutcomes
-  function solveChanceRounded(a: GuessAnalysis): string {
-    const sorted = [...a.partitions].sort((x, y) => {
-      if (x.pattern === 'GGGGG') return 1;
-      if (y.pattern === 'GGGGG') return -1;
-      return y.candidates.length - x.candidates.length;
-    });
-    const total = sorted.reduce((s, p) => s + p.totalWeight, 0);
-    if (total <= 0) return '0%';
-    const fractions = sorted.map(p => p.totalWeight / total);
-    const rounded = roundPcts(fractions);
-    const solveIdx = sorted.findIndex(p => p.pattern === 'GGGGG');
-    if (solveIdx === -1) return '0%';
-    const pct = rounded[solveIdx];
-    return pct < 1 ? '<1%' : `${pct}%`;
-  }
-
-  const stats = [
-    {
-      label: 'Info score',
-      value: score,
-      format: fmtScore,
-      compare: comparisonScore,
-      better: (a: number, b: number) => a > b,
-    },
-    {
-      label: 'Outcomes',
-      value: analysis.partitions.length,
-      format: (v: number) => `${v} of ${candidateCount}`,
-      compare: comparisonAnalysis?.partitions.length,
-      better: (a: number, b: number) => a > b,
-    },
-    {
-      label: 'Solve chance',
-      value: analysis.solveChance,
-      format: () => solveChanceRounded(analysis),
-      compare: comparisonAnalysis?.solveChance,
-      formatCompare: comparisonAnalysis ? () => solveChanceRounded(comparisonAnalysis) : undefined,
-      better: (a: number, b: number) => a > b,
-    },
-    {
-      label: 'Worst case',
-      value: analysis.worstCase,
-      format: (v: number) => `${v} remaining`,
-      compare: comparisonAnalysis?.worstCase,
-      better: (a: number, b: number) => a < b,
-    },
+  const metrics = [
+    { label: 'Feedback patterns', value: (a: GuessAnalysis) => a.partitions.length },
+    { label: 'Most answers left', value: (a: GuessAnalysis) => a.worstCase },
+    { label: 'Solve this turn', value: (a: GuessAnalysis) => formatPercent(a.solveChance) },
   ];
-
-  if (isComparison) {
-    return (
-      <section className="rounded-lg border border-zinc-200 bg-zinc-50 p-3 text-xs dark:border-zinc-800 dark:bg-zinc-900/50">
-        <div className="grid grid-cols-[1fr_auto_auto] gap-x-4 gap-y-1.5 items-baseline">
-          <div />
-          <div className="font-semibold text-zinc-700 dark:text-zinc-300 text-center">{guess.toUpperCase()}</div>
-          <div className="font-semibold text-zinc-500 text-center">{comparisonGuess!.toUpperCase()}</div>
-          {stats.map((s) => {
-            const formatted = s.format ? s.format(s.value) : String(s.value);
-            const fmtComp = 'formatCompare' in s && s.formatCompare ? s.formatCompare : s.format;
-            const compFormatted = s.compare != null ? (fmtComp ? fmtComp(s.compare) : String(s.compare)) : '';
-            const isBetter = s.compare != null && s.better(s.value, s.compare);
-            const isWorse = s.compare != null && s.better(s.compare, s.value);
-            const colorClass = isBetter ? 'text-green-600 dark:text-green-400' : isWorse ? 'text-amber-600 dark:text-amber-400' : 'text-zinc-700 dark:text-zinc-300';
-            return [
-              <div key={`${s.label}-l`} className="text-zinc-500">{s.label}</div>,
-              <div key={`${s.label}-v`} className={`text-center tabular-nums ${colorClass}`}>{formatted}</div>,
-              <div key={`${s.label}-c`} className="text-center tabular-nums text-zinc-500">{compFormatted}</div>,
-            ];
-          })}
-        </div>
-      </section>
-    );
-  }
-
   return (
-    <section className="rounded-lg border border-zinc-200 bg-zinc-50 p-3 text-xs space-y-2 dark:border-zinc-800 dark:bg-zinc-900/50">
-      {stats.map((s) => {
-        const formatted = s.format ? s.format(s.value) : String(s.value);
-        return (
-          <div key={s.label} className="flex items-baseline gap-2">
-            <span className="text-zinc-500">{s.label}</span>
-            <span className="text-zinc-700 dark:text-zinc-300 font-semibold tabular-nums">{formatted}</span>
-          </div>
-        );
-      })}
-    </section>
+    <table className="w-full text-left text-[13px] tabular-nums">
+      <caption className="sr-only">Guess statistics</caption>
+      <thead>
+        <tr className="text-right">
+          <th scope="col" className="text-left font-medium text-zinc-600 dark:text-zinc-400">Estimates</th>
+          <th scope="col" className="font-mono text-sm">{guess.toUpperCase()}</th>
+          {compared && <th scope="col" className="font-mono text-sm">{compared.guess.toUpperCase()}</th>}
+        </tr>
+      </thead>
+      <tbody>
+        {metrics.map(({ label, value }) => (
+          <tr key={label} className="border-b border-zinc-200 dark:border-zinc-800">
+            <th scope="row" className="py-2 font-normal text-zinc-600 dark:text-zinc-300">{label}</th>
+            <td className="text-right font-semibold">{value(analysis)}</td>
+            {compared && <td className="text-right font-semibold">{value(compared.analysis)}</td>}
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 
 export function AnalysisDrawer({ open, onClose, guess, candidates, weights, history, recommendedGuess }: AnalysisDrawerProps) {
   const isCustom = recommendedGuess != null && guess !== recommendedGuess;
-  const handleKeyDown = useCallback((e: KeyboardEvent) => {
-    if (e.key === 'Escape') onClose();
-  }, [onClose]);
-
-  useEffect(() => {
-    if (!open) return;
-    document.addEventListener('keydown', handleKeyDown);
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = '';
-    };
-  }, [open, handleKeyDown]);
-
   const analysis = useMemo(() => {
     if (!open || !guess || candidates.length === 0) return null;
     return analyzeGuess(guess, candidates, weights);
@@ -320,38 +199,51 @@ export function AnalysisDrawer({ open, onClose, guess, candidates, weights, hist
   if (!open || !analysis || !coverage) return null;
 
   return (
-    <>
-      <div className="fixed inset-0 z-40 bg-black/50" onClick={onClose} />
-      <div className="fixed z-50 overflow-y-auto bg-white border-zinc-200 text-zinc-900 dark:bg-zinc-950 dark:border-zinc-800 dark:text-zinc-100
-        inset-x-0 bottom-0 top-[30vh] rounded-t-2xl border-t
-        md:inset-y-0 md:left-auto md:right-0 md:top-0 md:w-80 md:rounded-t-none md:rounded-l-2xl md:border-t-0 md:border-l">
+    <Modal drawer titleId="analysis-title" onClose={onClose}>
         <div className="sticky top-0 z-10 flex items-center justify-between bg-white px-4 py-3 border-b border-zinc-200 dark:bg-zinc-950 dark:border-zinc-800">
           <div>
-            <h2 className="text-sm font-semibold">
+            <h2 id="analysis-title" className="text-base font-semibold">
               {isCustom ? `Analyzing ${guess.toUpperCase()}` : `Why ${guess.toUpperCase()}?`}
             </h2>
             {isCustom && (
-              <p className="text-[10px] text-zinc-500 mt-0.5">
+              <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
                 vs. solver pick {recommendedGuess.toUpperCase()}
               </p>
             )}
           </div>
-          <button onClick={onClose} className="flex h-6 w-6 items-center justify-center rounded-full text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200" aria-label="Close analysis">&times;</button>
+          <button onClick={onClose} className="flex size-11 items-center justify-center rounded-full text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200" aria-label="Close analysis">&times;</button>
         </div>
-        <div className="px-4 py-4 space-y-6">
+        <div className="space-y-4 px-5 py-4">
+          <p className="text-sm leading-5">
+            {isCustom && turnsLeft(history) === 1
+              ? `This word has a ${formatPercent(analysis.solveChance)} estimated chance of solving on your final turn.`
+              : explainGuess(guess, history, history.length > 0 && !candidates.includes(guess), turnsLeft(history) === 1)}
+          </p>
           <StatsSummary
             analysis={analysis}
-            score={score}
             guess={guess}
-            candidateCount={candidates.length}
-            comparisonGuess={isCustom ? recommendedGuess : undefined}
-            comparisonAnalysis={isCustom ? recommendedAnalysis ?? undefined : undefined}
-            comparisonScore={isCustom ? recommendedScore : undefined}
+            compared={isCustom && recommendedAnalysis ? { guess: recommendedGuess, analysis: recommendedAnalysis } : undefined}
           />
-          <PatternOutcomes analysis={analysis} guess={guess} />
+          {history.length === 0 && (
+            <p className="text-[13px] text-zinc-600 dark:text-zinc-300">
+              These estimates use the opening list of {candidates.length.toLocaleString()} answers.
+              After your first guess, the solver also checks the wider dictionary.
+            </p>
+          )}
           <LetterCoverageSection coverage={coverage} guess={guess} />
+          <details className="border-t border-zinc-200 dark:border-zinc-800">
+            <summary className="cursor-pointer py-3 text-sm font-medium">Possible outcomes</summary>
+            <PatternOutcomes analysis={analysis} guess={guess} />
+          </details>
+          <details className="border-t border-zinc-200 dark:border-zinc-800">
+            <summary className="cursor-pointer py-3 text-sm font-medium">Advanced statistics</summary>
+            <div className="space-y-2 text-[13px] tabular-nums">
+              <p>Information gain measures how much the colors are expected to narrow down the answer. Higher values reveal more.</p>
+              <p>{guess.toUpperCase()} · {score.toFixed(2)} bits</p>
+              {isCustom && <p>{recommendedGuess.toUpperCase()} · {recommendedScore.toFixed(2)} bits</p>}
+            </div>
+          </details>
         </div>
-      </div>
-    </>
+    </Modal>
   );
 }

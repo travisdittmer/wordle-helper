@@ -15,26 +15,20 @@ export function ThemeToggle() {
   const dark = useSyncExternalStore(subscribe, isDark, () => false);
 
   useEffect(() => {
-    if (localStorage.getItem('theme') === 'dark') {
-      document.documentElement.classList.add('dark');
-    }
+    try {
+      if (localStorage.getItem('theme') === 'dark') document.documentElement.classList.add('dark');
+    } catch { /* Storage is optional. */ }
   }, []);
 
   function toggle() {
-    const next = !dark;
-    if (next) {
-      document.documentElement.classList.add('dark');
-      localStorage.setItem('theme', 'dark');
-    } else {
-      document.documentElement.classList.remove('dark');
-      localStorage.setItem('theme', 'light');
-    }
+    document.documentElement.classList.toggle('dark', !dark);
+    try { localStorage.setItem('theme', dark ? 'light' : 'dark'); } catch { /* Session only. */ }
   }
 
   return (
     <button
       onClick={toggle}
-      className="flex h-8 w-8 items-center justify-center rounded-full border border-zinc-300 text-sm text-zinc-500 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800"
+      className="flex size-11 items-center justify-center rounded-full border border-zinc-300 text-sm text-zinc-500 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800"
       aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'}
       title={dark ? 'Switch to light mode' : 'Switch to dark mode'}
     >

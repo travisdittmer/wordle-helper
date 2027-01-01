@@ -100,7 +100,7 @@ export function letterCoverage(
       retested.set(letter, known);
       positionsProbed.push(!knownGreens.has(i));
     } else {
-      newLetters.push(letter);
+      if (!newLetters.includes(letter)) newLetters.push(letter);
       positionsProbed.push(true);
     }
   }
@@ -127,4 +127,29 @@ export function formatPercent(p: number): string {
   if (pct < 1) return '<1%';
   if (pct > 99) return '>99%';
   return `${Math.round(pct)}%`;
+}
+
+export function explainGuess(guess: string, history: Parameters<typeof letterCoverage>[1], probe: boolean, last: boolean) {
+  if (last) return 'This is the most likely remaining answer for your final turn.';
+  if (probe) return 'This word can’t be the answer. Its colors help tell the remaining answers apart.';
+  const { newLetters } = letterCoverage(guess, history);
+  const letters = new Intl.ListFormat('en').format(newLetters.map(l => l.toUpperCase()));
+  const repeated = [...guess].find((l, i) => guess.indexOf(l) !== i);
+  if (repeated) {
+    const repeat = repeated.toUpperCase();
+    return newLetters.length
+      ? `Tests ${letters} and checks for a second ${repeat}.`
+      : `Checks for a second ${repeat} and tests where the letters fit.`;
+  }
+  if (!history.length) {
+    const vowels = newLetters.filter(l => 'aeiou'.includes(l));
+    if (vowels.length >= 2 && vowels.length <= 4) {
+      const consonants = 5 - vowels.length;
+      return `Checks ${new Intl.ListFormat('en').format(vowels.map(l => l.toUpperCase()))} alongside ${consonants} consonant${consonants === 1 ? '' : 's'}.`;
+    }
+    return 'Checks five different letters in one guess.';
+  }
+  if (!newLetters.length) return 'Rearranges familiar letters to check which positions fit.';
+  if (newLetters.length === 5) return 'Tests five new letters in one turn.';
+  return `Tests ${letters} while checking where known letters fit.`;
 }

@@ -59,12 +59,11 @@ export function LetterBackground() {
     <div
       ref={ref}
       aria-hidden="true"
-      className="pointer-events-none fixed inset-0 motion-reduce:animate-none"
+      className="pointer-events-none fixed inset-0 letter-background"
       style={{
         zIndex: 0,
         backgroundRepeat: 'repeat',
         backgroundSize: '300px 300px',
-        animation: 'letter-drift 120s linear infinite',
       }}
     />
   );

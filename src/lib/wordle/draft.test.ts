@@ -23,7 +23,7 @@ test('a solver suggestion does not clear tiles the user tapped', () => {
   assert.deepEqual(draft.tiles, ['G', 'B', 'Y', 'B', 'B']);
 });
 
-test('applying, undoing or resetting clears the previous guess and its tile colors', () => {
+test('applying or resetting clears the previous guess and its tile colors', () => {
   let draft = draftReducer(initialDraft, { type: 'edit-guess', guess: 'night' });
   draft = draftReducer(draft, { type: 'edit-tiles', tiles: ['B', 'G', 'G', 'G', 'G'] });
   draft = draftReducer(draft, { type: 'board-changed' });
@@ -37,4 +37,11 @@ test('after the board changes, the next suggestion fills the draft again', () =>
   draft = draftReducer(draft, { type: 'suggest', guess: 'tough' });
   assert.equal(draft.guess, 'tough');
   assert.deepEqual(draft.tiles, ['B', 'B', 'B', 'B', 'B']);
+});
+
+test('undo restores all feedback and protects it from late solver suggestions', () => {
+  const restored = draftReducer(initialDraft, { type: 'restore', guess: 'crane', pattern: 'BYBGG' });
+  const draft = draftReducer(restored, { type: 'suggest', guess: 'raise' });
+  assert.equal(draft.guess, 'crane');
+  assert.deepEqual(draft.tiles, ['B', 'Y', 'B', 'G', 'G']);
 });

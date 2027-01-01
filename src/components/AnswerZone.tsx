@@ -1,14 +1,16 @@
 'use client';
 
-import { motion } from 'framer-motion';
+import { useLayoutEffect, useRef } from 'react';
 import type { Pattern } from '@/lib/wordle/feedback';
-import { formatPercent, rankCandidates } from '@/lib/wordle/analysis';
+import { explainGuess, formatPercent, rankCandidates } from '@/lib/wordle/analysis';
 import type { GameStatus } from '@/lib/wordle/game';
 import { getSentence } from '@/lib/wordle/sentences';
 import { ShareCard } from './ShareCard';
 
 interface AnswerZoneProps {
   candidateCount: number;
+  previousCount?: number | null;
+  celebrate?: boolean;
   candidates: string[];
   /** Prior weights for `candidates` (same order); used for estimated chances. */
   weights: number[];
@@ -31,28 +33,59 @@ interface AnswerZoneProps {
   worstCase?: number;
 }
 
+function CandidateCount({ count, from, opening }: { count: number; from: number | null; opening: boolean }) {
+  const number = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const el = number.current!;
+    el.textContent = count.toLocaleString();
+    if (!from || from <= count || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const difference = from - count;
+    const start = performance.now();
+    let frame: number;
+    function update() {
+      const progress = Math.min(1, (performance.now() - start) / 320);
+      el.textContent = Math.round(count + difference * (1 - progress) ** 3).toLocaleString();
+      if (progress < 1) frame = requestAnimationFrame(update);
+    }
+    update();
+    return () => cancelAnimationFrame(frame);
+  }, [count, from]);
+
+  return (
+    <div className="mb-2 flex flex-wrap items-center justify-between gap-x-2 text-[13px] tabular-nums">
+      <span className="font-semibold text-emerald-800 dark:text-emerald-300">
+        <span aria-hidden="true" ref={number} /><span className="sr-only">{count}</span>
+        {count === 1 ? ' possible answer' : ' possible answers'}
+      </span>
+      {from && from > count && (
+        <span className="text-xs text-zinc-600 dark:text-zinc-400">
+          {(from - count).toLocaleString()} {opening ? 'dictionary words ' : ''}ruled out
+        </span>
+      )}
+    </div>
+  );
+}
+
 function RankedChips({ ranked, onSelect }: { ranked: Array<{ word: string; p: number }>; onSelect?: (word: string) => void }) {
   return (
     <div className="mt-3 flex flex-wrap gap-2">
       {ranked.map(({ word, p }, i) => (
-        <motion.button
+        <button
           key={word}
-          initial={{ opacity: 0, scale: 0.9 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ delay: i * 0.04, duration: 0.15 }}
+          style={{ animationDelay: `${Math.min(i, 5) * 25}ms` }}
           onClick={onSelect ? () => onSelect(word) : undefined}
           disabled={!onSelect}
-          className="rounded-lg border border-zinc-300 bg-zinc-100 px-3 py-1.5 font-mono text-sm font-semibold tracking-wide text-zinc-800 transition-colors enabled:hover:border-zinc-400 enabled:hover:bg-zinc-200 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:enabled:hover:border-zinc-500 dark:enabled:hover:bg-zinc-800"
+          className="guess-in min-h-11 rounded-lg border border-zinc-300 bg-zinc-100 px-3 py-1.5 font-mono text-sm font-semibold tracking-wide text-zinc-800 transition-colors enabled:hover:border-zinc-400 enabled:hover:bg-zinc-200 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:enabled:hover:border-zinc-500 dark:enabled:hover:bg-zinc-800"
         >
           {word.toUpperCase()}
-          <span className="ml-1.5 font-sans text-[10px] font-medium tracking-normal text-zinc-500 dark:text-zinc-400">{formatPercent(p)}</span>
-        </motion.button>
+          <span className="ml-1.5 font-sans text-xs font-medium tracking-normal text-zinc-600 dark:text-zinc-400">{formatPercent(p)}</span>
+        </button>
       ))}
     </div>
   );
 }
 
-export function AnswerZone({ candidateCount, candidates, weights, recommended, isComputing, onSelectWord, history, status, turnsLeft, onConfirmSolved, isProbe, onWhyClick, variant = 'standalone', newLetterCount, solveChance, worstCase }: AnswerZoneProps) {
+export function AnswerZone({ candidateCount, previousCount = null, celebrate, candidates, weights, recommended, isComputing, onSelectWord, history, status, turnsLeft, onConfirmSolved, isProbe, onWhyClick, variant = 'standalone', newLetterCount, solveChance, worstCase }: AnswerZoneProps) {
   const lastGuess = turnsLeft === 1;
 
   const forecast = recommended?.expectedAttempts != null && (
@@ -64,6 +97,32 @@ export function AnswerZone({ candidateCount, candidates, weights, recommended, i
     </p>
   );
 
+  const reason = recommended && (
+    <p className="mt-2 text-sm leading-5 text-zinc-700 dark:text-zinc-300">
+      {explainGuess(recommended.guess, history, !!isProbe, lastGuess)}
+    </p>
+  );
+
+  const stats = recommended && solveChance != null && (
+    <div className="mt-2 flex flex-wrap gap-1.5 text-xs font-medium tabular-nums">
+      {newLetterCount != null && newLetterCount > 0 && !lastGuess && (
+        <span className="rounded-full bg-blue-500/10 px-2.5 py-1 text-blue-800 dark:text-blue-300">
+          {newLetterCount} new letter{newLetterCount === 1 ? '' : 's'}
+        </span>
+      )}
+      {worstCase != null && history.length > 0 && !lastGuess && (
+        <span className="rounded-full bg-zinc-500/10 px-2.5 py-1 text-zinc-700 dark:text-zinc-300">
+          At most {worstCase.toLocaleString()} left
+        </span>
+      )}
+      {solveChance > 0 && (
+        <span className="rounded-full bg-emerald-500/10 px-2.5 py-1 text-emerald-800 dark:text-emerald-300">
+          {formatPercent(solveChance)} chance to solve this turn
+        </span>
+      )}
+    </div>
+  );
+
   let content: React.ReactNode;
   let className: string;
 
@@ -71,60 +130,33 @@ export function AnswerZone({ candidateCount, candidates, weights, recommended, i
     const answer = history[history.length - 1].guess;
     const solvedWord = answer.toUpperCase();
     const sentence = getSentence(answer);
-    className = variant === 'embedded'
-      ? "p-6 border-l-2 border-emerald-500/60"
-      : "rounded-xl border-2 border-emerald-400 bg-emerald-50 p-6 dark:border-emerald-500/60 dark:bg-emerald-950/30 solved-glow";
+    className = `relative overflow-hidden bg-gradient-to-br from-emerald-50 to-white p-5 dark:from-emerald-950/60 dark:to-zinc-950 ${celebrate ? 'celebrate' : ''}`;
     content = (
       <>
-        <motion.div
-          initial={{ opacity: 0, y: -4 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.1, duration: 0.3 }}
-          className="text-sm font-medium text-emerald-700 dark:text-emerald-400"
-        >
-          Solved!
-        </motion.div>
-        <div className="mt-1 flex gap-1">
+        <div className="flex items-center gap-2 text-sm font-semibold text-emerald-800 dark:text-emerald-300">
+          <span aria-hidden="true" className="grid size-6 place-items-center rounded-full bg-emerald-700 text-white">✓</span>
+          <span>Solved!</span>
+          <span className="text-xs font-normal text-zinc-600 dark:text-zinc-300">
+            {history.length} of 6 guesses
+          </span>
+        </div>
+        <div className="relative mt-4 grid max-w-xs grid-cols-5 gap-1.5">
+          <span className="sr-only">{solvedWord}</span>
           {solvedWord.split('').map((letter, i) => (
-            <motion.span
-              key={i}
-              initial={{ scale: 0, opacity: 0, y: 12 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              transition={{
-                delay: 0.15 + i * 0.08,
-                type: 'spring',
-                stiffness: 500,
-                damping: 15,
-              }}
-              className="font-mono text-4xl font-bold text-emerald-800 tracking-widest dark:text-emerald-300"
-            >
+            <span key={i} aria-hidden="true" data-mark="G" style={{ animationDelay: `${i * 65}ms` }}
+              className="winning-tile grid aspect-square place-items-center rounded-lg bg-emerald-700 font-mono text-2xl font-bold text-white shadow-sm">
               {letter}
-            </motion.span>
+            </span>
           ))}
         </div>
-        {sentence && (
-          <motion.p
-            initial={{ opacity: 0, y: 4 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.6, duration: 0.4 }}
-            className="mt-3 text-sm italic text-emerald-700/80 dark:text-emerald-400/70 leading-relaxed"
-          >
-            {sentence}
-          </motion.p>
-        )}
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.7, duration: 0.4 }}
-        >
-          <ShareCard history={history} />
-        </motion.div>
+        {sentence && <p className="mt-4 text-sm italic leading-relaxed text-zinc-700 dark:text-zinc-300">{sentence}</p>}
+        <ShareCard history={history} />
       </>
     );
   } else if (status === 'lost') {
     const ranked = rankCandidates(candidates, weights).slice(0, 25);
     className = variant === 'embedded'
-      ? "p-6"
+      ? "p-4 sm:px-6"
       : "rounded-xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950";
     content = (
       <>
@@ -140,14 +172,14 @@ export function AnswerZone({ candidateCount, candidates, weights, recommended, i
     );
   } else if (candidateCount === 1) {
     className = variant === 'embedded'
-      ? "p-6"
+      ? "p-4 sm:px-6"
       : "rounded-xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950";
     content = (
       <>
         <div className="text-sm font-medium text-zinc-600 dark:text-zinc-400">
           {lastGuess ? 'Last guess \u2014 only one word fits' : 'Only one word fits'}
         </div>
-        <div className="mt-1 font-mono text-4xl font-bold tracking-widest text-zinc-900 dark:text-white">
+        <div className="guess-in mt-1 font-mono text-4xl font-bold tracking-widest text-zinc-900 dark:text-white">
           {candidates[0].toUpperCase()}
         </div>
         <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-500">
@@ -155,7 +187,7 @@ export function AnswerZone({ candidateCount, candidates, weights, recommended, i
           {onConfirmSolved && (
             <button
               onClick={onConfirmSolved}
-              className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 font-medium text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-400"
+              className="min-h-11 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 font-medium text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-400"
             >
               Mark solved
             </button>
@@ -166,21 +198,21 @@ export function AnswerZone({ candidateCount, candidates, weights, recommended, i
   } else if (candidateCount >= 2 && candidateCount <= 25) {
     const ranked = rankCandidates(candidates, weights);
     className = variant === 'embedded'
-      ? "p-6"
+      ? "p-4 sm:px-6"
       : "rounded-xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-950";
     content = (
       <>
         <div className="text-sm font-medium text-zinc-600 dark:text-zinc-400">
-          {candidateCount} possible answers <span className="font-normal text-zinc-500">&middot; most likely first</span>
+          Most likely first
         </div>
         <RankedChips ranked={ranked} onSelect={onSelectWord} />
         {isComputing && <p role="status" className="mt-3 text-xs text-zinc-500">Finding the best move…</p>}
         {recommended && (
-          <div className="mt-3 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900/50 dark:text-zinc-400">
+          <div className="guess-in mt-3 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900/50 dark:text-zinc-400">
             {lastGuess ? 'Last guess \u2014 most likely answer:' : candidates.includes(recommended.guess) ? 'Best guess:' : 'Best info probe:'}{' '}
             <button
               onClick={() => onSelectWord(recommended.guess)}
-              className="font-mono font-semibold text-zinc-900 underline-offset-2 hover:underline dark:text-zinc-200"
+              className="min-h-11 px-1 font-mono font-semibold text-zinc-900 underline-offset-2 hover:underline dark:text-zinc-200"
             >
               {recommended.guess.toUpperCase()}
             </button>
@@ -191,11 +223,13 @@ export function AnswerZone({ candidateCount, candidates, weights, recommended, i
             )}
           </div>
         )}
+        {reason}
         {forecast}
+        {stats}
         {recommended && onWhyClick && (
           <button
             onClick={onWhyClick}
-            className="mt-1 text-xs text-blue-500 hover:text-blue-400 underline-offset-2 hover:underline dark:text-blue-400 dark:hover:text-blue-300"
+            className="-mb-2 min-h-11 text-[13px] font-medium text-emerald-800 underline-offset-2 hover:underline dark:text-emerald-300"
           >
             Why this guess?
           </button>
@@ -204,7 +238,7 @@ export function AnswerZone({ candidateCount, candidates, weights, recommended, i
     );
   } else if (candidateCount === 0) {
     className = variant === 'embedded'
-      ? "p-6"
+      ? "p-4 sm:px-6"
       : "rounded-xl border border-red-300 bg-red-50 p-6 dark:border-red-900/50 dark:bg-red-950/20";
     content = (
       <>
@@ -214,11 +248,11 @@ export function AnswerZone({ candidateCount, candidates, weights, recommended, i
     );
   } else {
     className = variant === 'embedded'
-      ? "p-6"
+      ? "p-4 sm:px-6"
       : "rounded-xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-gradient-to-b dark:from-zinc-900 dark:to-zinc-950";
     content = isComputing ? (
       <div>
-        <div className="text-sm font-medium text-zinc-600 dark:text-zinc-400">Finding best guess...</div>
+        <div className="text-sm font-medium text-zinc-600 dark:text-zinc-400">Finding the best guess…</div>
         <div className="mt-2 flex gap-1">
           {[0, 1, 2, 3, 4].map((i) => (
             <div
@@ -234,46 +268,21 @@ export function AnswerZone({ candidateCount, candidates, weights, recommended, i
         </div>
       </div>
     ) : recommended ? (
-      <div>
+      <div className="guess-in">
         <div className="text-sm font-medium text-zinc-600 dark:text-zinc-400">
-          {lastGuess ? 'Last guess \u2014 most likely answer' : candidateCount > 50 ? 'Try this word next' : `${candidateCount} left \u2014 try this next`}
+          {lastGuess ? 'Last guess \u2014 most likely answer' : history.length ? 'Best next guess' : 'Recommended opening'}
         </div>
-        <div className="mt-1 font-mono text-4xl font-bold tracking-widest text-zinc-900 dark:text-white">
-          {recommended.guess.toUpperCase()}
+        <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3">
+          <span className="font-mono text-4xl font-bold tracking-widest text-zinc-900 dark:text-white">{recommended.guess.toUpperCase()}</span>
+          {!history.length && <span className="text-[13px] font-medium tabular-nums text-zinc-600 dark:text-zinc-300">{candidateCount.toLocaleString()} possible answers</span>}
         </div>
-        {isProbe && (
-          <div className="mt-1.5 flex items-center gap-1.5">
-            <span className="inline-flex items-center rounded-full bg-blue-500/10 px-2 py-0.5 text-[10px] font-medium text-blue-600 dark:text-blue-400">
-              probe
-            </span>
-            <span className="text-[11px] text-zinc-500">Tests letters for your next turn</span>
-          </div>
-        )}
+        {reason}
         {forecast}
-        {/* Inline reasoning pills */}
-        {(newLetterCount != null || solveChance != null || worstCase != null) && (
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {newLetterCount != null && newLetterCount > 0 && (
-              <span className="rounded-full bg-blue-500/10 px-2.5 py-0.5 text-[11px] font-medium text-blue-600 dark:text-blue-400">
-                {newLetterCount} new letter{newLetterCount !== 1 ? 's' : ''}
-              </span>
-            )}
-            {solveChance != null && solveChance > 0 && (
-              <span className="rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
-                {Math.round(solveChance * 100)}% solve chance
-              </span>
-            )}
-            {worstCase != null && (
-              <span className="rounded-full bg-zinc-500/10 px-2.5 py-0.5 text-[11px] font-medium text-zinc-600 dark:text-zinc-400">
-                worst case {worstCase} left
-              </span>
-            )}
-          </div>
-        )}
+        {stats}
         {recommended && onWhyClick && !isComputing && (
           <button
             onClick={onWhyClick}
-            className="mt-1 text-xs text-blue-500 hover:text-blue-400 underline-offset-2 hover:underline dark:text-blue-400 dark:hover:text-blue-300"
+            className="-mb-2 min-h-11 text-[13px] font-medium text-emerald-800 underline-offset-2 hover:underline dark:text-emerald-300"
           >
             Why this guess?
           </button>
@@ -286,6 +295,9 @@ export function AnswerZone({ candidateCount, candidates, weights, recommended, i
 
   return (
     <section className={className} aria-live="polite">
+      {history.length > 0 && status === 'playing' && candidateCount > 0 && (
+        <CandidateCount count={candidateCount} from={previousCount} opening={history.length === 1} />
+      )}
       {content}
     </section>
   );

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { analyzeGuess, formatPercent, rankCandidates } from './analysis';
+import { analyzeGuess, explainGuess, formatPercent, rankCandidates } from './analysis';
 
 test('analyzeGuess: 2 candidates with equal weights', () => {
   const result = analyzeGuess('grade', ['grade', 'trade'], [1.0, 1.0]);
@@ -87,4 +87,15 @@ test('formatPercent never rounds an uncertain estimate to 0% or 100%', () => {
   assert.equal(formatPercent(0.996), '>99%');
   assert.equal(formatPercent(0), '0%');
   assert.equal(formatPercent(1), '100%');
+});
+
+test('letter coverage counts a repeated new letter only once', () => {
+  assert.deepEqual(letterCoverage('speed', []).newLetters, ['s', 'p', 'e', 'd']);
+});
+
+test('explanations distinguish a repeated letter, a probe and a final guess', () => {
+  const history = [{ guess: 'crane', pattern: 'BYBBB' as const }];
+  assert.match(explainGuess('turrs', history, false, false), /second R/);
+  assert.match(explainGuess('slate', history, true, false), /can’t be the answer/);
+  assert.match(explainGuess('raise', history, false, true), /final turn/);
 });

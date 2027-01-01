@@ -1,17 +1,19 @@
 'use client';
 
-import { useEffect, useMemo, useReducer, useRef, useState, useCallback } from 'react';
+import { useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react';
 import { isValidPattern, Pattern, Tile } from '@/lib/wordle/feedback';
 import { countsBefore, puzzleIndex } from '@/lib/wordle/history';
 import { applyFeedback, puzzleWeights, createBoard, type Board } from '@/lib/wordle/engine';
 import { legalGuesses, puzzleCandidates } from '@/lib/wordle/vocabulary';
+import { analyzeGuess, letterCoverage } from '@/lib/wordle/analysis';
 import { draftReducer, initialDraft } from '@/lib/wordle/draft';
 import { gameStatus, MAX_GUESSES, turnsLeft } from '@/lib/wordle/game';
 import { topGuesses, scoreGuessWeightedEntropy } from '@/lib/wordle/solver';
 import { isStaleWorkerResponse, type WorkerRequest, type WorkerResponse } from '@/lib/wordle/workerProtocol';
 import Image from 'next/image';
-import Link from 'next/link';
+import { restoreSession, SESSION_KEY } from '@/lib/wordle/session';
 import { FeedbackEntry } from '@/components/FeedbackEntry';
+import { EditGuess } from '@/components/EditGuess';
 import { GuessHistory } from '@/components/GuessHistory';
 import { InfoModal } from '@/components/InfoModal';
 import { VisualKeyboard } from '@/components/VisualKeyboard';
@@ -19,7 +21,6 @@ import type { LetterState } from '@/components/VisualKeyboard';
 import { AnswerZone } from '@/components/AnswerZone';
 import { AnalysisDrawer } from '@/components/AnalysisDrawer';
 
-import { OnboardingOverlay } from '@/components/OnboardingOverlay';
 import { SupportPopover } from '@/components/SupportPopover';
 import { ExploreAlternatives } from '@/components/ExploreAlternatives';
 import { ThemeToggle } from '@/components/ThemeToggle';
@@ -108,24 +109,84 @@ function deriveLetterStates(history: Array<{ guess: string; pattern: Pattern }>)
   return states;
 }
 
+const subscribe = () => () => {};
+const SYMBOLS = 'wordle-helper:symbols';
+const ONBOARDED = 'wordle-helper:onboarded';
+
 export default function Home() {
+  // Use the player's local day and storage only after hydration.
+  const mounted = useSyncExternalStore(subscribe, () => true, () => false);
+  return mounted ? <Solver /> : <main className="p-8 text-center" role="status">Loading Wordle Helper…</main>;
+}
+
+function Solver() {
   // Freeze the puzzle day across all rows, including a game that spans midnight.
   const [day, setDay] = useState(() => puzzleIndex());
+  const [today, setToday] = useState(day);
+  useEffect(() => {
+    const checkDay = () => setToday(puzzleIndex());
+    const timer = window.setInterval(checkDay, 60_000);
+    document.addEventListener('visibilitychange', checkDay);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', checkDay);
+    };
+  }, []);
   const past = useMemo(() => countsBefore(day), [day]);
   const initial = useMemo(() => createBoard(puzzleCandidates(past, true), legalGuesses), [past]);
-  const [boards, setBoards] = useState<Board[]>([]);
+  const [saved] = useState(() => {
+    try {
+      return restoreSession(localStorage.getItem(SESSION_KEY), day, initial);
+    } catch {
+      return { boards: [], draft: initialDraft };
+    }
+  });
+  const [showHint, setShowHint] = useState(() => {
+    try { return !saved.boards.length && !localStorage.getItem(ONBOARDED); }
+    catch { return true; }
+  });
+  const [boards, setBoards] = useState<Board[]>(saved.boards);
   const board = boards[boards.length - 1] ?? initial;
   const { candidates, history } = board;
   const status = gameStatus(history);
   const weightsFor = useMemo(() => puzzleWeights(past, initial.canonical, legalGuesses, day), [past, initial, day]);
   const weights = useMemo(() => weightsFor(candidates), [candidates, weightsFor]);
   // Solver suggestions only fill the editor until the user edits it (see draft.ts).
-  const [draft, dispatchDraft] = useReducer(draftReducer, initialDraft);
+  const [draft, dispatchDraft] = useReducer(draftReducer, saved.draft);
   const { guess, tiles } = draft;
-  const editGuess = useCallback((g: string) => dispatchDraft({ type: 'edit-guess', guess: g }), []);
-  const editTiles = useCallback((t: Tile[]) => dispatchDraft({ type: 'edit-tiles', tiles: t }), []);
+  useEffect(() => {
+    try {
+      if (day !== puzzleIndex()) return;
+      if (!history.length && !draft.edited) localStorage.removeItem(SESSION_KEY);
+      else localStorage.setItem(SESSION_KEY, JSON.stringify({ day, history, draft: draft.edited ? draft : null }));
+    } catch {
+      // Private browsing or a full storage quota should not interrupt play.
+    }
+  }, [day, history, draft]);
+
+  function editGuess(guess: string) {
+    setError(null);
+    dispatchDraft({ type: 'edit-guess', guess });
+  }
+
+  function editTiles(tiles: Tile[]) {
+    setError(null);
+    dispatchDraft({ type: 'edit-tiles', tiles });
+  }
+
+  const [editingIndex, setEditingIndex] = useState<number | null>(null);
+  const [symbols, setSymbols] = useState(() => {
+    try { return localStorage.getItem(SYMBOLS) === '1'; }
+    catch { return false; }
+  });
+  function toggleSymbols() {
+    setSymbols(!symbols);
+    try { localStorage.setItem(SYMBOLS, symbols ? '0' : '1'); } catch { /* Session only. */ }
+  }
+  const [previousCount, setPreviousCount] = useState<number | null>(null);
+  const [celebrate, setCelebrate] = useState(false);
   const [explorerOpen, setExplorerOpen] = useState(false);
-  const [dataWarning, setDataWarning] = useState<string | null>(null);
+  const [dataWarning, setDataWarning] = useState<string | null>(board.warning);
   const [error, setError] = useState<string | null>(null);
   const [showInfo, setShowInfo] = useState<boolean>(false);
   const [analysisOpen, setAnalysisOpen] = useState(false);
@@ -190,7 +251,12 @@ export default function Home() {
     return weights.filter((w) => w > 0);
   }, [weights]);
 
-  const remainingCandidatesDisplay = activeCandidates.length;
+  const recommendationStats = useMemo(() => {
+    if (!recommended || activeCandidates.length < 2) return null;
+    const { solveChance, worstCase } = analyzeGuess(recommended.guess, activeCandidates, activeWeights);
+    const { newLetters } = letterCoverage(recommended.guess, history);
+    return { solveChance, worstCase, newLetterCount: newLetters.length };
+  }, [recommended, activeCandidates, activeWeights, history]);
 
   const candidateSet = useMemo(() => new Set(candidates), [candidates]);
   const isRecommendedProbe = recommended ? !candidateSet.has(recommended.guess) : false;
@@ -235,71 +301,92 @@ export default function Home() {
     if (next.candidates.every(word => past.has(word))) {
       setDataWarning('All remaining words are past answers. Wordle may be reusing one.');
     }
+    if (showHint) {
+      setShowHint(false);
+      try { localStorage.setItem(ONBOARDED, '1'); } catch { /* Session only. */ }
+    }
     changeBoard([...boards, next]);
+    // The first clue expands the search to the full dictionary.
+    setPreviousCount(history.length ? activeCandidates.length : board.broad.length);
   }
 
-  function changeBoard(nextBoards: Board[]) {
+  function changeBoard(nextBoards: Board[], restore?: { guess: string; pattern: Pattern }) {
+    setPreviousCount(null);
+    setCelebrate(status !== 'won' && gameStatus(nextBoards.at(-1)?.history ?? []) === 'won');
     setBoards(nextBoards);
+    requestAnimationFrame(() => document.getElementById('solver-card')?.focus());
     setRecommended(null);
     setSolverError(null);
     setError(null);
-    dispatchDraft({ type: 'board-changed' });
+    dispatchDraft(restore ? { type: 'restore', ...restore } : { type: 'board-changed' });
     setAnalysisOpen(false);
+  }
+
+  function saveCorrection(revised: Board[]) {
+    setEditingIndex(null);
+    const final = revised[revised.length - 1];
+    setDataWarning(final.warning);
+    changeBoard(revised);
+    // Preserve unfinished work. Untouched suggestions should be recalculated.
+    if (draft.edited && draftPattern && gameStatus(final.history) === 'playing') {
+      dispatchDraft({ type: 'restore', guess, pattern: draftPattern });
+    }
   }
 
   function onUndo() {
     if (!boards.length) return;
     setDataWarning(null);
-    changeBoard(boards.slice(0, -1));
+    changeBoard(boards.slice(0, -1), history.at(-1));
   }
 
   function onReset() {
-    setDay(puzzleIndex());
+    const currentDay = puzzleIndex();
+    setDay(currentDay);
+    setToday(currentDay);
     setDataWarning(null);
     changeBoard([]);
   }
 
   return (
-    <div className="relative z-10 min-h-screen text-zinc-900 dark:text-zinc-50">
-      <main className="mx-auto flex w-full max-w-2xl flex-col gap-4 px-4 py-8">
-          <OnboardingOverlay />
-          {/* Slim header */}
+    <div data-symbols={symbols} className="relative z-10 min-h-screen text-zinc-900 dark:text-zinc-50">
+      <main className="mx-auto flex w-full max-w-md flex-col gap-4 px-4 py-8">
+          {/* Solver navigation */}
           <header className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Image unoptimized src="/icon.png" alt="" width={24} height={24} className="rounded" aria-hidden="true" />
               <div className="flex flex-col">
-                <h1 className="text-lg font-semibold tracking-tight leading-tight">Wordle Helper</h1>
-                <span className="text-[10px] text-zinc-400 dark:text-zinc-500 leading-tight">{status === 'playing' ? `Guess ${history.length + 1} of ${MAX_GUESSES}` : `${history.length} of ${MAX_GUESSES} guesses used`}</span>
+                <h1 className="text-lg font-bold tracking-tight leading-tight">Wordle Helper</h1>
+                <span className="text-xs text-zinc-600 dark:text-zinc-400 leading-tight">{status === 'playing' ? `Guess ${history.length + 1} of ${MAX_GUESSES}` : `${history.length} of ${MAX_GUESSES} guesses used`}</span>
               </div>
-              <button
-                onClick={() => setShowInfo(true)}
-                className="flex h-8 w-8 items-center justify-center rounded-full border border-zinc-300 text-xs text-zinc-500 hover:bg-zinc-100 dark:border-zinc-600 dark:text-zinc-400 dark:hover:bg-zinc-800"
-                aria-label="How does this work?"
-                title="How does this work?"
-              >
-                i
-              </button>
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex items-center sm:gap-1">
               <ThemeToggle />
-              <SupportPopover />
-              <Link
-                href="/history"
-                target="_blank"
-                className="text-xs text-zinc-500 underline-offset-2 hover:underline hover:text-zinc-300"
-              >
-                History
-              </Link>
+              <SupportPopover symbols={symbols} onToggleSymbols={toggleSymbols} onHelp={() => setShowInfo(true)} />
             </div>
           </header>
 
+          {today !== day && (
+            <div role="status" className="flex items-center justify-between gap-2 rounded-xl bg-blue-50 px-3 text-sm dark:bg-blue-950">
+              A new puzzle is available.
+              <button className="min-h-11 font-semibold text-blue-700 dark:text-blue-300" onClick={() => window.location.reload()}>
+                Open today’s puzzle
+              </button>
+            </div>
+          )}
+
           {showInfo && <InfoModal onClose={() => setShowInfo(false)} />}
 
-          {/* Solver Composer — unified recommendation + feedback */}
-          <section className="overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-gradient-to-b dark:from-zinc-900 dark:to-zinc-950">
+          {editingIndex !== null && (
+            <EditGuess index={editingIndex} initial={initial} boards={boards}
+              onClose={() => setEditingIndex(null)} onSave={saveCorrection} />
+          )}
+          <section id="solver-card" tabIndex={-1} aria-label="Current guess" className="solver-card overflow-hidden rounded-2xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-gradient-to-b dark:from-zinc-900 dark:to-zinc-950">
             <AnswerZone
               variant="embedded"
-              candidateCount={remainingCandidatesDisplay}
+              previousCount={previousCount}
+              celebrate={celebrate}
+              candidateCount={activeCandidates.length}
+              {...recommendationStats}
               candidates={activeCandidates}
               weights={activeWeights}
               recommended={recommended}
@@ -322,27 +409,19 @@ export default function Home() {
             )}
 
             {status === 'playing' && (
-              <div className="p-5">
+              <div className="px-4 pb-4 pt-2 sm:px-6 sm:pb-6">
                 <FeedbackEntry
+                  key={history.length}
+                  showHint={showHint}
+                  suggestion={recommended?.guess}
                   guess={guess}
                   onGuessChange={editGuess}
                   tiles={tiles}
                   onTilesChange={editTiles}
                   onApply={() => onApplyFeedback()}
+                  lastGuess={turnsLeft(history) === 1}
                   error={error ?? solverError}
                   dataWarning={dataWarning}
-                  statusLabel={
-                    recommended && guess === recommended.guess
-                      ? `Suggested guess${isRecommendedProbe ? ' · info probe' : ''}`
-                      : recommended && guess !== recommended.guess && guess.length === 5
-                        ? 'Your guess'
-                        : null
-                  }
-                  onUseSuggestion={
-                    recommended && guess !== recommended.guess
-                      ? () => editGuess(recommended.guess)
-                      : undefined
-                  }
                   onCompare={
                     recommended && guess !== recommended.guess && guess.length === 5 && allowedGuessSet.has(normalizeWord(guess))
                       ? () => { setAnalysisGuess(normalizeWord(guess)); setAnalysisOpen(true); }
@@ -355,24 +434,24 @@ export default function Home() {
 
           {/* Guess history + undo/reset */}
           {history.length > 0 && (
-            <section className="rounded-xl border border-zinc-200/50 bg-white p-4 dark:border-zinc-800/50 dark:bg-zinc-950">
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold text-zinc-400">Guesses</h2>
-                <div className="flex gap-3 text-xs">
-                  <button onClick={onUndo} className="text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300 underline-offset-2 hover:underline">&#8617; Undo</button>
-                  <button onClick={onReset} className="text-red-400/70 hover:text-red-500 dark:text-red-500/50 dark:hover:text-red-400 underline-offset-2 hover:underline">Start over</button>
+            <section className="rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-800/50 dark:bg-zinc-950">
+              <div className="-my-2 flex items-center justify-between">
+                <h2 className="text-sm font-semibold text-zinc-700 dark:text-zinc-300">Guesses</h2>
+                <div className="flex gap-2 text-[13px]">
+                  <button onClick={onUndo} className="min-h-11 px-2 text-zinc-600 dark:text-zinc-300 underline-offset-2 hover:underline">&#8617; Undo</button>
+                  <button onClick={onReset} className="min-h-11 px-1 text-red-700 dark:text-red-400 underline-offset-2 hover:underline">Start over</button>
                 </div>
               </div>
               <div className="mt-3">
-                <GuessHistory history={history} />
+                <GuessHistory history={history} onEdit={setEditingIndex} />
               </div>
             </section>
           )}
 
           {/* Keyboard */}
           {history.length > 0 && (
-            <section className="rounded-xl border border-zinc-200/50 bg-white p-4 dark:border-zinc-800/50 dark:bg-zinc-950">
-              <h2 className="text-sm font-semibold text-zinc-400 mb-3">Keyboard</h2>
+            <section className="rounded-2xl border border-zinc-200 bg-white p-4 dark:border-zinc-800/50 dark:bg-zinc-950">
+              <h2 className="text-sm font-semibold text-zinc-700 dark:text-zinc-300 mb-3">Keyboard</h2>
               <VisualKeyboard letterStates={letterStates} />
             </section>
           )}
@@ -384,7 +463,6 @@ export default function Home() {
               guesses={topGuessesList}
               candidateSet={candidateSet}
               onSelectGuess={editGuess}
-              candidateCount={remainingCandidatesDisplay}
               totalCount={legalGuesses.length}
               showSpeedNote={candidates.length > 200}
             />

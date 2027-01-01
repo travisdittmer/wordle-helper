@@ -6,9 +6,9 @@ A mobile-first Wordle solver that simulates follow-up moves and searches endgame
 
 ## How it works
 
-1. **Enter your guess** -- type the word you guessed in Wordle, or use the solver's suggestion
+1. **Enter your guess** -- play the suggestion in Wordle or select **Played another word?** to enter your own
 2. **Match the colors** -- tap each tile to cycle through gray, yellow, and green to match Wordle's feedback
-3. **Get your next guess** -- hit Apply and the solver narrows down possibilities and suggests the best next word
+3. **Get your next guess** -- select **Get next guess** and the solver narrows down possibilities and suggests the best next word
 
 The solver estimates the chances of three kinds of answer from the previous 120 puzzles. The groups are unused curated words, repeats and new words from the wider dictionary. Smoothing keeps a group possible even if it hasn't appeared lately. Within groups, the model considers how familiar the word is, whether it looks like a name or inflection, and when a repeated word first appeared. The app freezes those estimates for the player's local puzzle day. Each clue eliminates incompatible words and redistributes probability among the survivors in proportion to their original weights.
 
@@ -25,9 +25,13 @@ With two guesses left, the solver evaluates every legal guess at any board size.
 - Turn-aware recommendations and endgame forecasts
 - Adaptive Answer Zone -- shows the suggestion, a shortlist ranked by estimated chance, "only one word fits", or the solved / out-of-guesses result
 - "Why this guess?" analysis drawer -- pattern outcomes and letter coverage, plus a comparison for any guess you type
-- First-time onboarding walkthrough
+- Inline instructions until the first successful submission
+- Daily progress stored in this browser, including unfinished feedback and the history needed for Undo
+- Keyboard entry with Enter to submit from the word field. On focused tiles, Space cycles colors, arrows move between tiles and 0/1/2 set gray/yellow/green
 - Visual keyboard tracking letter states
-- Guess history with colored tiles, undo, and start over
+- Editable guess history with Undo and Start over. Corrections replay later guesses and ask before dropping conflicting rows.
+- Optional feedback symbols in More options (× gray, ↔ yellow, ✓ green), saved in this browser
+- Animated candidate counts, recommendation transitions and a solved tile wave that respect reduced motion
 - Top-N guess explorer for power users
 - Post-solve shareable emoji grid and a one-line reward sentence
 - **Answer history** (`/history`) -- every past Wordle answer with annotations for reused words and rare picks (answers NYT chose from outside the curated answer list)
@@ -135,5 +139,5 @@ GitHub Actions keep the data current: answers are fetched daily (scheduled for 5
 - Next.js 16 (App Router)
 - React 19
 - Tailwind CSS v4
-- framer-motion
+- CSS transitions and keyframes
 - TypeScript

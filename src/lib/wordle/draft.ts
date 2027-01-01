@@ -1,4 +1,4 @@
-import type { Tile } from './feedback';
+import type { Pattern, Tile } from './feedback';
 
 /** The guess + tiles being entered in the feedback editor. */
 export type Draft = {
@@ -12,7 +12,8 @@ export type DraftAction =
   | { type: 'suggest'; guess: string }
   | { type: 'edit-guess'; guess: string }
   | { type: 'edit-tiles'; tiles: Tile[] }
-  /** Feedback applied, undone or reset: clear the editor so the next suggestion fills it. */
+  | { type: 'restore'; guess: string; pattern: Pattern }
+  /** Feedback applied or reset: clear the editor so the next suggestion fills it. */
   | { type: 'board-changed' };
 
 const BLANK_TILES: Tile[] = ['B', 'B', 'B', 'B', 'B'];
@@ -27,6 +28,8 @@ export function draftReducer(draft: Draft, action: DraftAction): Draft {
       return { ...draft, guess: action.guess, edited: true };
     case 'edit-tiles':
       return { ...draft, tiles: action.tiles, edited: true };
+    case 'restore':
+      return { guess: action.guess, tiles: action.pattern.split('') as Tile[], edited: true };
     case 'board-changed':
       return initialDraft;
   }

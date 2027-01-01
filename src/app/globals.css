@@ -53,16 +53,95 @@ body {
   }
 }
 
-@keyframes solved-glow-pulse {
-  0%, 100% { box-shadow: 0 0 8px rgba(52, 211, 153, 0.3); }
-  50% { box-shadow: 0 0 20px rgba(52, 211, 153, 0.5), 0 0 40px rgba(52, 211, 153, 0.15); }
-}
-
-.solved-glow {
-  animation: solved-glow-pulse 2s ease-in-out 0.3s 2;
-}
-
 @keyframes letter-drift {
   0% { background-position: 0 0; }
   100% { background-position: 300px 150px; }
+}
+
+.solver-card {
+  box-shadow: 0 1px 3px rgb(0 0 0 / 4%), 0 10px 30px -14px rgb(0 0 0 / 16%);
+}
+
+button:enabled, summary {
+  cursor: pointer;
+}
+
+[data-symbols="true"] [data-mark] {
+  position: relative;
+}
+
+[data-symbols="true"] [data-mark]::after {
+  position: absolute;
+  top: 1px;
+  right: 2px;
+  font: 800 11px/1 system-ui, sans-serif;
+}
+
+[data-symbols="true"] [data-mark="B"]::after { content: "×"; }
+[data-symbols="true"] [data-mark="Y"]::after { content: "↔"; }
+[data-symbols="true"] [data-mark="G"]::after { content: "✓"; }
+
+[data-symbols="true"] .pattern-square[data-mark]::after {
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+[data-symbols="true"] button[data-mark]::after,
+[data-symbols="true"] .winning-tile[data-mark]::after {
+  top: 2px;
+  right: 3px;
+  font-size: 13px;
+}
+
+[data-symbols="true"] [role="img"][data-mark] {
+  padding-top: 6px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .letter-background {
+    animation: letter-drift 120s linear infinite;
+  }
+
+  .primary-action {
+    transition: transform 120ms ease, background-color 160ms ease;
+  }
+
+  .primary-action:enabled:active {
+    transform: scale(.985);
+  }
+
+  .guess-in {
+    animation: guess-in 200ms ease-out backwards;
+  }
+
+  .celebrate .winning-tile {
+    animation: tile-wave 480ms ease-out backwards;
+  }
+
+  .celebrate::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(110deg, transparent 38%, rgb(255 255 255 / 23%) 50%, transparent 62%);
+    animation: glint 850ms 240ms ease-in-out both;
+  }
+
+  @keyframes guess-in {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  @keyframes tile-wave {
+    0% { opacity: 0; transform: translateY(6px) scale(.92); }
+    40% { opacity: 1; transform: translateY(-5px) scale(1.03); }
+    70% { transform: translateY(1px); }
+    100% { transform: translateY(0); }
+  }
+
+  @keyframes glint {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(100%); }
+  }
 }

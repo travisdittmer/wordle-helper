@@ -29,9 +29,9 @@ export function ShareCard({ history }: ShareCardProps) {
     <div className="mt-4">
       <button
         onClick={onCopy}
-        className="rounded-lg border border-zinc-700 bg-zinc-800 px-4 py-2 text-sm font-medium text-zinc-200 transition-colors hover:bg-zinc-700"
+        className="primary-action min-h-11 rounded-xl bg-emerald-800 px-5 text-sm font-semibold text-white hover:bg-emerald-900 dark:bg-emerald-700"
       >
-        {copied ? 'Copied!' : `Share result (${history.length} guesses)`}
+        {copied ? 'Copied!' : 'Copy result'}
       </button>
     </div>
   );
