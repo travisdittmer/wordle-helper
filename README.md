@@ -2,7 +2,7 @@
 
 Solve Wordle faster. Get the best guess instantly, every day.
 
-A mobile-first Wordle solver that uses entropy maximization to recommend the best guess at each step. Built with Next.js, installable as a PWA. Live at [wordle.arco42.com](https://wordle.arco42.com).
+A mobile-first Wordle solver that simulates follow-up moves and searches endgames exactly. Built with Next.js, installable as a PWA. Live at [wordle.arco42.com](https://wordle.arco42.com).
 
 ## How it works
 
@@ -10,13 +10,19 @@ A mobile-first Wordle solver that uses entropy maximization to recommend the bes
 2. **Match the colors** -- tap each tile to cycle through gray, yellow, and green to match Wordle's feedback
 3. **Get your next guess** -- hit Apply and the solver narrows down possibilities and suggests the best next word
 
-The solver picks guesses that maximize information entropy -- each guess is chosen to split the remaining possibilities as evenly as possible, weighted by how likely each word is to be the answer. Words that haven't been used yet count fully; past answers count much less, since NYT only occasionally reuses them. Once the curated answer list narrows to 20 words or fewer, the solver also considers rarer valid words at a small weight, because NYT sometimes picks answers from outside that list. In the mid-game (51-200 candidates) it looks two steps ahead.
+The solver estimates the chances of three kinds of answer from the previous 120 puzzles. The groups are unused curated words, repeats and new words from the wider dictionary. Smoothing keeps a group possible even if it hasn't appeared lately. Within groups, the model considers how familiar the word is, whether it looks like a name or inflection, and when a repeated word first appeared. The app freezes those estimates for the player's local puzzle day. Each clue eliminates incompatible words and redistributes probability among the survivors in proportion to their original weights.
 
-It also knows how many guesses you have left. With two left, it picks the guess that gives you the best chance of winning by the sixth; on your last guess, it goes with the most likely answer.
+The solver compares eight openings using the current answer probabilities and a precomputed book of follow-up guesses. You can enter any legal first guess. Opening probabilities use the curated list plus previously observed answers. After the first clue the solver considers every legal word that matches all feedback. All percentages are model estimates conditional on the candidates being considered.
+
+On large boards with three to five turns left, the solver screens every legal guess against the 200 most likely answers. It then simulates continuations for up to 24 strong moves plus the eight likeliest answers, using the full remaining distribution. It minimizes expected guesses with a penalty for simulated losses. That penalty rises sharply with three turns left. Explore still ranks words by information gain.
+
+With 14 or fewer candidates, the solver considers every legal normal-mode guess, combines equivalent feedback patterns, and searches the remaining turns. It maximizes the estimated chance of solving by guess six, breaking ties by the fewest expected attempts. A loss uses all remaining attempts. Forecasts assume the current candidates, weights and optimal follow-up play. A probe can win this comparison even when it cannot be the answer.
+
+With two guesses left, the solver evaluates every legal guess at any board size. With one left, it chooses the most likely answer.
 
 ## Features
 
-- Entropy-based solver with two-step lookahead and last-guess strategy
+- Turn-aware recommendations and endgame forecasts
 - Adaptive Answer Zone -- shows the suggestion, a shortlist ranked by estimated chance, "only one word fits", or the solved / out-of-guesses result
 - "Why this guess?" analysis drawer -- pattern outcomes and letter coverage, plus a comparison for any guess you type
 - First-time onboarding walkthrough
@@ -37,8 +43,57 @@ npm run dev              # start dev server on port 3000
 npm run build            # production build
 npm run lint             # ESLint
 npm run test             # run all tests
-npm run benchmark:quick  # replay every past game with the solver (~20 min; `npm run benchmark` for the full ~2-3 hour run)
+npm run benchmark -- --last=50  # replay the last 50 bundled puzzles with the app's policy
+npm run benchmark               # replay all bundled puzzles
+npm run benchmark:quick         # skip midgame simulations and use a shorter entropy shortlist
 ```
+
+The app and benchmark share board filtering, weights and recommendations. Each replay uses answers known before that puzzle, including when running a subset. Previously unseen rare answers join the main pool only after their first appearance. Undated manual overrides apply only in the app. Replays use today's bundled legal guess list throughout, so they cannot reconstruct every historical dictionary. Benchmark averages count a loss as seven. Compare runs over the same puzzles in `benchmark/dashboard.html`.
+
+### Opening book and probability experiments
+
+See the [milestone 4 report](benchmark/2027-01-01-openings.md) for the results. To reproduce individual experiments, replace the config filename with the corresponding name from the report.
+
+```bash
+npm run benchmark -- --workers=5 --config=benchmark/configs/milestone-3.json
+npm run benchmark -- --workers=5 --config=benchmark/configs/production.json
+npm run benchmark:compare -- baseline.json challenger.json --holdout=200
+npm run benchmark:priors -- --holdout=200
+```
+
+The browser and benchmark use bundled data. After dictionary changes, run `npm run build:openings` to regenerate the second-guess shortlists from the curated list with an empty history. The `adaptive` option scores openings using those shortlists and current opening probabilities. The `book` option adds suggestions for the actual first clue to the live second-turn search. The two options can be tested separately.
+
+To refresh the [wordfreq bands](public/wordfreq-license.txt), install `wordfreq==3.1.1` in a Python virtual environment and run `python scripts/build-zipf.py`. The generated data uses quarter-point English Zipf frequency bands. Python is only needed for regeneration.
+
+### Comparing search strategies
+
+Run full replays over the same history. The second run changes only the opening. The third changes only the midgame.
+
+```bash
+npm run benchmark -- --workers=5 --config=benchmark/configs/wide.json
+npm run benchmark -- --workers=5 --config=benchmark/configs/wide-slate.json
+npm run benchmark -- --workers=5 --config=benchmark/configs/balanced-entropy.json
+npm run benchmark -- --workers=5 --config=benchmark/configs/milestone-3.json
+npm run benchmark:compare -- baseline.json challenger.json --holdout=200
+```
+
+Replace the comparison filenames with the printed paths for any two full runs. The `balanced-*` and `rollout-*` configurations test individual openings with the two search policies. For example, compare `balanced-tarse.json` with `balanced-slate.json` to isolate the opening choice. Long midgame replays cache feedback across puzzles and can use about 210 MiB per worker for that cache. Reduce the worker count on memory-constrained machines.
+
+### Comparing probability models
+
+Run these from the repository root. Each worker reconstructs history up to the day before its puzzle. Adjust the worker count for your machine.
+
+```bash
+npm run benchmark -- --workers=5 --config=benchmark/configs/milestone-1.json
+npm run benchmark -- --workers=5 --config=benchmark/configs/mixture.json
+npm run benchmark -- --workers=5 --config=benchmark/configs/wide.json
+npm run benchmark:compare -- baseline.json challenger.json --holdout=200
+npm run benchmark:priors -- --holdout=200
+```
+
+Use the paths printed by the first three commands in place of `baseline.json` and `challenger.json`. The comparison separates earlier puzzles from the final block and computes paired bootstrap intervals. The probability check holds the clues constant and reports log loss, Brier score and missing answers. See [the comparison report](benchmark/2026-12-31-probabilities.md) for the measured results.
+
+`milestone-1` preserves the old fixed weights. `mixture` changes only probability estimates. The milestone 2 default, `wide`, additionally admits every matching legal word after the first clue. Both adaptive runs use the same fixed familiarity bands. The bands come from [SUBTLEX-US](https://github.com/words/subtlex-word-frequencies), via the pinned development package. Run `npm run build:familiarity` to regenerate the compact lookup and [license notice](public/subtlex-license.txt). The browser uses the bundled data locally.
 
 ## Wordlist maintenance
 

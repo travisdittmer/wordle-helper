@@ -1,0 +1,8 @@
+{
+  "name": "book",
+  "model": "mixture-v1",
+  "coverage": "after-first",
+  "midgame": "balanced",
+  "opener": "slate",
+  "book": true
+}

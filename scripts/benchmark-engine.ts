@@ -1,8 +1,6 @@
 import { feedbackPattern } from '../src/lib/wordle/feedback';
-import { MAX_GUESSES } from '../src/lib/wordle/game';
-import { filterCandidatesByFeedback } from '../src/lib/wordle/solver';
-import { bestNextGuessHeuristic } from '../src/lib/wordle/solver_fast';
-import { computeWeights } from '../src/lib/wordle/weights';
+import { gameStatus, turnsLeft } from '../src/lib/wordle/game';
+import { applyFeedback, puzzleWeights, createBoard, recommend } from '../src/lib/wordle/engine';
 import type { WeightConfig, GameResult } from './benchmark-types';
 
 export function playGame(opts: {
@@ -16,48 +14,33 @@ export function playGame(opts: {
 }): GameResult {
   const { answer, gameIndex, pastCounts, allCandidates, allowedGuesses, config, quick } = opts;
 
-  let candidates = [...allCandidates];
-  const guesses: string[] = [];
+  const weightsFor = puzzleWeights(pastCounts, allCandidates, allowedGuesses, gameIndex, config);
+  let board = createBoard(allCandidates, allowedGuesses, config);
   const answerWasPastReuse = (pastCounts.get(answer) ?? 0) > 0;
 
-  for (let round = 1; round <= MAX_GUESSES; round++) {
-    const weights = computeWeights(candidates, pastCounts, config);
-    const { guess } = bestNextGuessHeuristic({
+  while (gameStatus(board.history) === 'playing' && board.candidates.length > 0) {
+    const { candidates, history } = board;
+    const weights = weightsFor(candidates);
+    const { guess } = recommend({
       candidates,
       weights,
       allowedGuesses,
-      finishThreshold: 50,
-      shortlistSize: quick ? 500 : 2500,
-      lookaheadThreshold: quick ? 0 : 200,
-      turnsLeft: MAX_GUESSES - round + 1,
+      turnsLeft: turnsLeft(history),
+      quick,
+      strategy: config,
+      firstGuess: history[0]?.guess,
     });
 
-    guesses.push(guess);
-
-    if (guess === answer) {
-      return {
-        gameIndex,
-        answer,
-        guesses,
-        guessCount: round,
-        solved: true,
-        pastAnswersKnown: pastCounts.size,
-        answerWasPastReuse,
-      };
-    }
-
-    const pattern = feedbackPattern(guess, answer);
-    candidates = filterCandidatesByFeedback({ candidates, guess, pattern });
-
-    if (candidates.length === 0) break;
+    board = applyFeedback(board, { guess, pattern: feedbackPattern(guess, answer) });
   }
 
+  const guesses = board.history.map(row => row.guess);
   return {
     gameIndex,
     answer,
     guesses,
     guessCount: guesses.length,
-    solved: false,
+    solved: gameStatus(board.history) === 'won',
     pastAnswersKnown: pastCounts.size,
     answerWasPastReuse,
   };

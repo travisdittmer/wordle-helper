@@ -1,0 +1,8 @@
+{
+  "name": "blended",
+  "model": "mixture-v1",
+  "coverage": "after-first",
+  "midgame": "selective",
+  "opener": "slate",
+  "calibration": "blended"
+}

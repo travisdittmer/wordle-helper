@@ -12,12 +12,16 @@
     "fetch:answers": "node scripts/fetch-answers.mjs",
     "fetch:allowed": "node scripts/fetch-allowed-words.mjs",
     "benchmark": "tsx scripts/benchmark.ts",
+    "benchmark:compare": "tsx scripts/compare-runs.ts",
+    "benchmark:priors": "tsx scripts/score-priors.ts",
+    "build:familiarity": "node scripts/build-familiarity.mjs",
+    "build:openings": "tsx scripts/build-openings.ts",
     "benchmark:quick": "tsx scripts/benchmark.ts --quick"
   },
   "dependencies": {
     "@vercel/analytics": "^2.0.1",
     "framer-motion": "^12.35.0",
-    "next": "16.4.3",
+    "next": "16.4.6",
     "react": "19.2.9",
     "react-dom": "19.2.9",
     "wordle-words": "^0.0.0"
@@ -28,7 +32,8 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "16.4.3",
+    "eslint-config-next": "16.4.6",
+    "subtlex-word-frequencies": "2.0.0",
     "tailwindcss": "^4",
     "tsx": "^4.23.15",
     "typescript": "5.9.3"

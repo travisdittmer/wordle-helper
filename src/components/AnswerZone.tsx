@@ -1,6 +1,6 @@
 'use client';
 
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import type { Pattern } from '@/lib/wordle/feedback';
 import { formatPercent, rankCandidates } from '@/lib/wordle/analysis';
 import type { GameStatus } from '@/lib/wordle/game';
@@ -12,7 +12,7 @@ interface AnswerZoneProps {
   candidates: string[];
   /** Prior weights for `candidates` (same order); used for estimated chances. */
   weights: number[];
-  recommended: { guess: string; score: number } | null;
+  recommended: { guess: string; score: number; expectedAttempts?: number } | null;
   isComputing: boolean;
   onSelectWord: (word: string) => void;
   history: Array<{ guess: string; pattern: Pattern }>;
@@ -53,11 +53,16 @@ function RankedChips({ ranked, onSelect }: { ranked: Array<{ word: string; p: nu
 }
 
 export function AnswerZone({ candidateCount, candidates, weights, recommended, isComputing, onSelectWord, history, status, turnsLeft, onConfirmSolved, isProbe, onWhyClick, variant = 'standalone', newLetterCount, solveChance, worstCase }: AnswerZoneProps) {
-  const stateKey = status !== 'playing' ? status :
-                   candidateCount === 1 ? 'one-left' :
-                   candidateCount >= 2 && candidateCount <= 25 ? 'shortlist' :
-                   candidateCount === 0 ? 'empty' : 'suggest';
   const lastGuess = turnsLeft === 1;
+
+  const forecast = recommended?.expectedAttempts != null && (
+    <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">
+      {recommended.score >= 1 - 1e-12
+        ? 'Can solve every remaining candidate by guess six'
+        : `${formatPercent(recommended.score)} estimated chance to win by guess six`}
+      {!lastGuess && ` · ${recommended.expectedAttempts.toFixed(2)} more guesses on average`}
+    </p>
+  );
 
   let content: React.ReactNode;
   let className: string;
@@ -169,6 +174,7 @@ export function AnswerZone({ candidateCount, candidates, weights, recommended, i
           {candidateCount} possible answers <span className="font-normal text-zinc-500">&middot; most likely first</span>
         </div>
         <RankedChips ranked={ranked} onSelect={onSelectWord} />
+        {isComputing && <p role="status" className="mt-3 text-xs text-zinc-500">Finding the best move…</p>}
         {recommended && (
           <div className="mt-3 rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-xs text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900/50 dark:text-zinc-400">
             {lastGuess ? 'Last guess \u2014 most likely answer:' : candidates.includes(recommended.guess) ? 'Best guess:' : 'Best info probe:'}{' '}
@@ -185,6 +191,7 @@ export function AnswerZone({ candidateCount, candidates, weights, recommended, i
             )}
           </div>
         )}
+        {forecast}
         {recommended && onWhyClick && (
           <button
             onClick={onWhyClick}
@@ -239,9 +246,10 @@ export function AnswerZone({ candidateCount, candidates, weights, recommended, i
             <span className="inline-flex items-center rounded-full bg-blue-500/10 px-2 py-0.5 text-[10px] font-medium text-blue-600 dark:text-blue-400">
               probe
             </span>
-            <span className="text-[11px] text-zinc-500">not a possible answer — narrows the field</span>
+            <span className="text-[11px] text-zinc-500">Tests letters for your next turn</span>
           </div>
         )}
+        {forecast}
         {/* Inline reasoning pills */}
         {(newLetterCount != null || solveChance != null || worstCase != null) && (
           <div className="mt-2 flex flex-wrap gap-1.5">
@@ -277,17 +285,8 @@ export function AnswerZone({ candidateCount, candidates, weights, recommended, i
   }
 
   return (
-    <AnimatePresence mode="wait">
-      <motion.section
-        key={stateKey}
-        initial={{ opacity: 0, y: 4 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: -4 }}
-        transition={{ duration: 0.2 }}
-        className={className}
-      >
-        {content}
-      </motion.section>
-    </AnimatePresence>
+    <section className={className} aria-live="polite">
+      {content}
+    </section>
   );
 }

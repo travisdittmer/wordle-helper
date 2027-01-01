@@ -1,0 +1,7 @@
+{
+  "name": "balanced-salet",
+  "model": "mixture-v1",
+  "coverage": "after-first",
+  "midgame": "balanced",
+  "opener": "salet"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "rollout-sater",
+  "model": "mixture-v1",
+  "coverage": "after-first",
+  "midgame": "rollout",
+  "opener": "sater"
+}

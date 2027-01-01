@@ -1,0 +1,8 @@
+{
+  "name": "editorial-selective",
+  "model": "mixture-v1",
+  "coverage": "after-first",
+  "midgame": "selective",
+  "opener": "slate",
+  "calibration": "editorial"
+}

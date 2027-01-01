@@ -107,7 +107,7 @@ document.getElementById('fileInput').addEventListener('change', async (e) => {
 
 function runLabel(r) {
   const d = new Date(r.timestamp).toLocaleString();
-  return `${r.config.name} (${d})${r.quick ? ' [quick]' : ''}`;
+  return `${r.config.name} (${d}) ${r.quick ? '[quick approximation]' : '[full]'}`;
 }
 
 function populateSelects() {
@@ -153,10 +153,17 @@ function renderSummary(r) {
         <h2 style="color:${GREEN};margin:16px 0 8px">Config</h2>
         <div class="config-display">
           <div>Name: <span>${r.config.name}</span></div>
+          <div>Opener <span>${r.config.adaptive ? 'Adaptive' : typeof r.config.opener === 'string' && /^[a-z]{5}$/.test(r.config.opener) ? r.config.opener.toUpperCase() : 'Automatic'}</span></div>
+          <div>Book suggestions <span>${r.config.book && !r.quick ? 'On' : 'Off'}</span></div>
+          <div>Midgame <span>${r.quick ? 'Quick approximation' : r.config.midgame === 'selective' ? 'Selective search' : r.config.midgame === 'balanced' ? 'Balanced search' : r.config.midgame === 'rollout' ? 'Survival-first search' : 'Information gain'}</span></div>
+          <div>Calibration <span>${r.config.calibration === 'blended' ? 'Blended' : r.config.calibration === 'frequency' ? 'Wordfreq + editorial' : r.config.calibration === 'editorial' ? 'Editorial' : 'Original'}</span></div>
+          ${r.config.model === 'mixture-v1' ? `<div>Adaptive mixture · 120 prior games and SUBTLEX bands</div>
+          <div>Rare answers join <span>${r.config.coverage === 'after-first' ? 'after the first guess' : 'at 20 main candidates'}</span></div>` : `
           <div>Past answer (once): <span>${r.config.pastAnswer.usedOnce}</span></div>
           <div>Past answer (twice): <span>${r.config.pastAnswer.usedTwice}</span></div>
           <div>Freq weight range: <span>[${r.config.frequencyWeightRange.join(', ')}]</span></div>
           <div>Seasonal boost: <span>${r.config.seasonalBoostEnabled}</span></div>
+          <div>Broad word multiplier: <span>${r.config.nonCanonicalPenalty ?? 1}</span></div>`}
         </div>
       </div>
       <div>
@@ -226,12 +233,22 @@ function renderCompare(rA, rB) {
 
   // Find games that differ
   const mapA = new Map(rA.games.map(g => [g.gameIndex, g]));
+  if (rA.quick !== rB.quick || (rA.corpusHash && rB.corpusHash && rA.corpusHash !== rB.corpusHash)) {
+    el.textContent = 'Choose two runs with matching dictionaries and search settings.';
+    return;
+  }
+  if (rA.games.length !== rB.games.length || rB.games.some(g => mapA.get(g.gameIndex)?.answer !== g.answer)) {
+    el.textContent = 'These runs cover different puzzles. Choose runs with the same puzzle numbers and answers.';
+    return;
+  }
+  // Use the same failure penalty as computeSummary, including losses on turn six.
+  const cost = game => game.solved ? game.guessCount : 7;
   const changed = [];
   for (const gB of rB.games) {
     const gA = mapA.get(gB.gameIndex);
-    if (gA && gA.guessCount !== gB.guessCount) {
+    if (cost(gA) !== cost(gB)) {
       changed.push({ index: gB.gameIndex, answer: gB.answer, countA: gA.guessCount, countB: gB.guessCount,
-        solvedA: gA.solved, solvedB: gB.solved, delta: gB.guessCount - gA.guessCount });
+        solvedA: gA.solved, solvedB: gB.solved, delta: cost(gB) - cost(gA) });
     }
   }
   changed.sort((x, y) => x.delta - y.delta);
@@ -256,6 +273,7 @@ function renderCompare(rA, rB) {
     </div>
     <div style="margin-top:16px">
       <h2 style="color:${GREEN};margin-bottom:8px">Changed Games (${changed.length})</h2>
+      <p class="config-display">A loss counts as seven guesses.</p>
       ${changed.length === 0 ? '<div class="empty-msg">No differences</div>' : `
       <div style="max-height:300px;overflow-y:auto">
       <table>

@@ -1,0 +1,10 @@
+{
+  "name": "frequency-adaptive",
+  "model": "mixture-v1",
+  "coverage": "after-first",
+  "midgame": "balanced",
+  "opener": "slate",
+  "calibration": "frequency",
+  "adaptive": true,
+  "book": true
+}

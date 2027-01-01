@@ -1,0 +1,10 @@
+{
+  "name": "combined",
+  "model": "mixture-v1",
+  "coverage": "after-first",
+  "midgame": "balanced",
+  "opener": "slate",
+  "adaptive": true,
+  "calibration": "editorial",
+  "book": true
+}

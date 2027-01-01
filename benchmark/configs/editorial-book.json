@@ -1,0 +1,9 @@
+{
+  "name": "editorial-book",
+  "model": "mixture-v1",
+  "coverage": "after-first",
+  "midgame": "balanced",
+  "opener": "slate",
+  "calibration": "editorial",
+  "book": true
+}

@@ -150,8 +150,8 @@ const SEASONAL_RULES: SeasonalRule[] = [
  * Returns an array of multipliers (>=1.0) for each candidate.
  */
 export function seasonalBoosts(candidates: readonly string[], now = new Date()): number[] {
-  const month = now.getMonth() + 1; // 1-12
-  const day = now.getDate();
+  const month = now.getUTCMonth() + 1; // 1-12
+  const day = now.getUTCDate();
 
   // Collect all active boosts into a word -> max boost map.
   const boostMap = new Map<string, number>();

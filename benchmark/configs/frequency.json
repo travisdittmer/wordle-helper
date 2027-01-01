@@ -1,0 +1,8 @@
+{
+  "name": "frequency",
+  "model": "mixture-v1",
+  "coverage": "after-first",
+  "midgame": "balanced",
+  "opener": "slate",
+  "calibration": "frequency"
+}

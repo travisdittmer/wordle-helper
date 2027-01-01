@@ -1,20 +1,34 @@
 /**
- * Shared candidate weighting logic used by both the production solver and benchmark engine.
+ * Historical fixed-weight model for benchmark comparisons.
  *
- * Weights are the product of three factors:
+ * Weights are the product of four factors:
  * - Past-answer weight: reduced for words already used as Wordle answers
  * - Frequency weight: commonality proxy based on bigram/unigram scoring
+ * - Vocabulary penalty for words outside the dated answer pool
  * - Seasonal boost: small multiplier for thematically relevant words
  *
- * Each factor is controlled by WeightConfig. The production default disables
- * frequency and seasonal factors (benchmark showed they hurt performance).
+ * Each factor is controlled by FixedWeightConfig.
  */
 
 import { pastAnswerWeight } from './history';
 import { frequencyWeights } from './wordFrequency';
 import { seasonalBoosts } from './seasonalBoost';
 
-export interface WeightConfig {
+export type SearchConfig = {
+  midgame?: 'rollout' | 'balanced' | 'selective';
+  opener?: string;
+  adaptive?: boolean;
+  book?: boolean;
+};
+export type WeightConfig = (FixedWeightConfig | {
+  name: string;
+  model: 'mixture-v1';
+  coverage?: 'after-first';
+  calibration?: 'editorial' | 'frequency' | 'blended';
+}) & SearchConfig;
+
+export interface FixedWeightConfig {
+  model?: 'fixed';
   name: string;
   pastAnswer: {
     usedOnce: number;
@@ -27,11 +41,10 @@ export interface WeightConfig {
 }
 
 /**
- * Production default: past-answer weight only.
- * Benchmark showed frequency and seasonal priors hurt performance.
+ * Milestone 1 used answer history and vocabulary membership.
  */
-export const DEFAULT_WEIGHT_CONFIG: WeightConfig = {
-  name: 'production',
+export const FIXED_WEIGHT_CONFIG: FixedWeightConfig = {
+  name: 'milestone-1',
   pastAnswer: {
     usedOnce: 0.04,
     usedTwice: 0.01,
@@ -41,15 +54,27 @@ export const DEFAULT_WEIGHT_CONFIG: WeightConfig = {
   nonCanonicalPenalty: 0.1,
 };
 
+export const DEFAULT_WEIGHT_CONFIG: WeightConfig = {
+  name: 'production',
+  model: 'mixture-v1',
+  coverage: 'after-first',
+  midgame: 'selective',
+  opener: 'slate',
+  adaptive: true,
+  book: true,
+  calibration: 'blended',
+};
+
 export function computeWeights(
   candidates: readonly string[],
   pastCounts: Map<string, number>,
-  config: WeightConfig = DEFAULT_WEIGHT_CONFIG,
+  config: FixedWeightConfig = FIXED_WEIGHT_CONFIG,
   canonicalSet?: ReadonlySet<string>,
+  date = new Date(),
 ): number[] {
-  const freqW = frequencyWeights(candidates);
-  const seasonal = config.seasonalBoostEnabled ? seasonalBoosts(candidates) : candidates.map(() => 1);
   const [minFreq, maxFreq] = config.frequencyWeightRange;
+  const freqW = minFreq === maxFreq ? null : frequencyWeights(candidates);
+  const seasonal = config.seasonalBoostEnabled ? seasonalBoosts(candidates, date) : null;
   const ncPenalty = config.nonCanonicalPenalty ?? 1;
 
   return candidates.map((word, i) => {
@@ -57,15 +82,14 @@ export function computeWeights(
     const pastFactor = pastAnswerWeight(useCount, config.pastAnswer);
 
     // Remap frequency weight to config range
-    const rawFreq = freqW[i];
+    const rawFreq = freqW?.[i] ?? 0.2;
     // frequencyWeights() maps to [0.2, 1.0] — see wordFrequency.ts
     const normalizedFreq = (rawFreq - 0.2) / 0.8; // 0..1
     const freq = minFreq + normalizedFreq * (maxFreq - minFreq);
 
     // Non-canonical words (not in curated answer pool) get a reduced weight.
-    // Only applied when canonicalSet is provided (production solver).
     const canonicalFactor = canonicalSet && !canonicalSet.has(word) ? ncPenalty : 1;
 
-    return pastFactor * freq * seasonal[i] * canonicalFactor;
+    return pastFactor * freq * (seasonal?.[i] ?? 1) * canonicalFactor;
   });
 }

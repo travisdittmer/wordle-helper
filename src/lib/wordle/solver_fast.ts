@@ -1,4 +1,5 @@
 import { feedbackPattern, Pattern } from './feedback';
+import { EXACT_LIMIT, exactEndgame } from './endgame';
 
 export type NextGuessFastOptions = {
   candidates: readonly string[];
@@ -54,7 +55,7 @@ export function scoreGuessWeightedEntropy(guess: string, candidates: readonly st
  * Uses candidate letter frequencies (overall + positional) to approximate information gain.
  */
 export function heuristicScore(guess: string, letterFreq: number[], posFreq: number[][]): number {
-  const seen = new Set<number>();
+  let seen = 0;
   let s = 0;
   for (let i = 0; i < 5; i++) {
     const code = guess.charCodeAt(i) - 97;
@@ -62,8 +63,8 @@ export function heuristicScore(guess: string, letterFreq: number[], posFreq: num
     // reward positional match likelihood (greens)
     s += posFreq[i][code] * 1.2;
     // reward covering common letters, but only once per letter
-    if (!seen.has(code)) {
-      seen.add(code);
+    if (!(seen & (1 << code))) {
+      seen |= 1 << code;
       s += letterFreq[code];
     }
   }
@@ -80,13 +81,13 @@ export function buildFreqs(candidates: readonly string[], weights?: readonly num
     const ww = weights ? (weights[idx] ?? 0) : 1;
     if (ww <= 0) continue;
     total += ww;
-    const seen = new Set<number>();
+    let seen = 0;
     for (let i = 0; i < 5; i++) {
       const code = w.charCodeAt(i) - 97;
       if (code < 0 || code >= 26) continue;
       posFreq[i][code] += ww;
-      if (!seen.has(code)) {
-        seen.add(code);
+      if (!(seen & (1 << code))) {
+        seen |= 1 << code;
         letterFreq[code] += ww;
       }
     }
@@ -163,9 +164,18 @@ function twoStepExpectedRemaining(
     const { letterFreq, posFreq } = buildFreqs(subCandidates, subWeights);
 
     // Shortlist: top 30 from allowed guesses + all sub-candidates.
-    const probeScored = allowedGuesses.map((g) => ({ g, s: heuristicScore(g, letterFreq, posFreq) }));
-    probeScored.sort((a, b) => b.s - a.s);
-    const shortlist = new Set<string>(probeScored.slice(0, 30).map((x) => x.g));
+    // Keep only the highest 30 scores in stable order. Sorting the entire
+    // dictionary for every branch dominates the cost of midgame searches.
+    const probes: { guess: string; score: number }[] = [];
+    for (const guess of allowedGuesses) {
+      const score = heuristicScore(guess, letterFreq, posFreq);
+      if (probes.length === 30 && score <= probes[29].score) continue;
+      let i = probes.length;
+      while (i > 0 && probes[i - 1].score < score) i--;
+      probes.splice(i, 0, { guess, score });
+      if (probes.length > 30) probes.pop();
+    }
+    const shortlist = new Set(probes.map(p => p.guess));
     for (const c of subCandidates) shortlist.add(c);
 
     // Find best second guess by entropy on this sub-problem.
@@ -212,7 +222,7 @@ function bestTwoTurnGuess(
   candidates: readonly string[],
   weights: readonly number[] | undefined,
   allowedGuesses: readonly string[],
-): { guess: string; score: number } {
+) {
   const ws = candidates.map((_, i) => (weights ? (weights[i] ?? 0) : 1));
   const total = ws.reduce((a, b) => a + b, 0);
   const weightOf = new Map<string, number>();
@@ -237,15 +247,28 @@ function bestTwoTurnGuess(
       bestNow = now;
     }
   }
-  return { guess: bestGuess, score: total > 0 ? bestWin / total : 0 };
+  return {
+    guess: bestGuess,
+    score: total > 0 ? Math.min(1, bestWin / total) : 0,
+    expectedAttempts: total > 0 ? 2 - bestNow / total : 2,
+  };
 }
 
-export function bestNextGuessHeuristic(opts: NextGuessFastOptions): { guess: string; score: number } {
+export function bestNextGuessHeuristic(opts: NextGuessFastOptions): { guess: string; score: number; expectedAttempts?: number } {
   const { candidates, allowedGuesses, weights, finishThreshold = 50, shortlistSize = 2500, lookaheadThreshold = 200, turnsLeft } = opts;
   if (candidates.length === 0) throw new Error('No candidates remain (inconsistent feedback?)');
-  if (candidates.length === 1) return { guess: candidates[0], score: Number.POSITIVE_INFINITY };
-  if (turnsLeft === 1) return mostLikelyCandidate(candidates, weights);
+  if (turnsLeft != null && turnsLeft < 1) throw new Error('No turns remaining.');
+  if (weights && weights.length !== candidates.length) throw new Error('weights must match candidates length');
+  if (candidates.length === 1) return { guess: candidates[0], score: 1, expectedAttempts: 1 };
+  if (turnsLeft === 1) return { ...mostLikelyCandidate(candidates, weights), expectedAttempts: 1 };
+  if (candidates.length === 2) {
+    const best = mostLikelyCandidate(candidates, weights);
+    return { guess: best.guess, score: 1, expectedAttempts: 2 - best.score };
+  }
   if (turnsLeft === 2) return bestTwoTurnGuess(candidates, weights, allowedGuesses);
+  if (turnsLeft && candidates.length <= EXACT_LIMIT) {
+    return exactEndgame(candidates, weights ?? candidates.map(() => 1), allowedGuesses, turnsLeft);
+  }
 
   // If close to finishing, entropy-score candidates and top probe words,
   // giving a small bonus to actual candidates (since they could be the answer).

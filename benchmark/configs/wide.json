@@ -1,0 +1,5 @@
+{
+  "name": "wide",
+  "model": "mixture-v1",
+  "coverage": "after-first"
+}

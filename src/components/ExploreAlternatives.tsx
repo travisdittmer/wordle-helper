@@ -37,7 +37,7 @@ export function ExploreAlternatives({ open, onOpenChange, guesses, candidateSet,
       >
         <span className={`inline-block text-[10px] transition-transform duration-150 ${open ? 'rotate-90' : ''}`}>&#9654;</span>
         <span className="font-medium">Explore alternatives</span>
-        <span className="ml-auto text-xs text-zinc-500">{totalCount.toLocaleString()} possible &mdash; {candidateCount.toLocaleString()} remaining</span>
+        <span className="ml-auto text-xs text-zinc-500">{totalCount.toLocaleString()} legal guesses &middot; {candidateCount.toLocaleString()} candidates</span>
       </button>
 
       {open && isPending && (

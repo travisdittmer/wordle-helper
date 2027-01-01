@@ -3,15 +3,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ANSWERS_BY_DATE } from '@/lib/wordle/answersByDate';
+import { puzzleDate } from '@/lib/wordle/history';
 import { NON_CANONICAL_ANSWERS } from '@/lib/wordlists';
 import { SupportPopover } from '@/components/SupportPopover';
 import { ThemeToggle } from '@/components/ThemeToggle';
-
-const ORIGIN = new Date(Date.UTC(2021, 5, 19));
-
-function puzzleDate(index: number): Date {
-  return new Date(ORIGIN.getTime() + index * 24 * 60 * 60 * 1000);
-}
 
 function formatDate(d: Date): string {
   return d.toLocaleDateString('en-US', {

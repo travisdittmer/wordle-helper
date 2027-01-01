@@ -1,0 +1,10 @@
+{
+  "name": "blended-adaptive",
+  "model": "mixture-v1",
+  "coverage": "after-first",
+  "midgame": "selective",
+  "opener": "slate",
+  "calibration": "blended",
+  "adaptive": true,
+  "book": true
+}

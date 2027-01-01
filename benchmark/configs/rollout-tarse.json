@@ -1,0 +1,7 @@
+{
+  "name": "rollout-tarse",
+  "model": "mixture-v1",
+  "coverage": "after-first",
+  "midgame": "rollout",
+  "opener": "tarse"
+}

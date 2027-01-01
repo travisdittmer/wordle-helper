@@ -1,0 +1,6 @@
+{
+  "name": "wide-slate",
+  "model": "mixture-v1",
+  "coverage": "after-first",
+  "opener": "slate"
+}

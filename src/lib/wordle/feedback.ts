@@ -1,42 +1,43 @@
 export type Tile = 'B' | 'Y' | 'G';
 export type Pattern = `${Tile}${Tile}${Tile}${Tile}${Tile}`;
 
-/**
- * Compute the Wordle feedback pattern for (guess, answer).
- * Implements official rules for repeated letters:
- * 1) Mark greens.
- * 2) For remaining letters in guess, mark yellow only if the letter exists in remaining (unmatched) answer letters.
- */
+// Five base-3 digits (gray, yellow, green). Precompute the readable patterns
+// once so high-volume scoring and board filtering use the same duplicate rules.
+const patterns = Array.from({ length: 3 ** 5 }, (_, code) =>
+  code.toString(3).padStart(5, '0').replace(/[012]/g, digit => 'BYG'[Number(digit)]) as Pattern,
+);
+
 export function feedbackPattern(guessRaw: string, answerRaw: string): Pattern {
   const guess = guessRaw.toLowerCase();
   const answer = answerRaw.toLowerCase();
   if (guess.length !== 5 || answer.length !== 5) throw new Error('guess/answer must be length 5');
 
-  const res: Tile[] = ['B', 'B', 'B', 'B', 'B'];
-  const remaining: Record<string, number> = {};
+  return patterns[feedbackCode(guess, answer)];
+}
 
-  // Greens first
+/** Hot path for already normalized five-letter dictionary entries. */
+export function feedbackCode(guess: string, answer: string): number {
+  let greens = 0;
   for (let i = 0; i < 5; i++) {
-    if (guess[i] === answer[i]) {
-      res[i] = 'G';
-    } else {
-      const ch = answer[i];
-      remaining[ch] = (remaining[ch] ?? 0) + 1;
+    if (guess[i] === answer[i]) greens |= 1 << i;
+  }
+  let used = greens;
+  let code = 0;
+  for (let i = 0; i < 5; i++) {
+    code *= 3;
+    if (greens & (1 << i)) {
+      code += 2;
+      continue;
+    }
+    for (let j = 0; j < 5; j++) {
+      if (!(used & (1 << j)) && guess[i] === answer[j]) {
+        used |= 1 << j;
+        code++;
+        break;
+      }
     }
   }
-
-  // Yellows second
-  for (let i = 0; i < 5; i++) {
-    if (res[i] === 'G') continue;
-    const ch = guess[i];
-    const n = remaining[ch] ?? 0;
-    if (n > 0) {
-      res[i] = 'Y';
-      remaining[ch] = n - 1;
-    }
-  }
-
-  return res.join('') as Pattern;
+  return code;
 }
 
 export function isValidPattern(p: string): p is Pattern {

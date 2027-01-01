@@ -4,6 +4,30 @@ Tracks solver changes and benchmark results over time. Each entry records the gi
 
 ## Solver Versions
 
+### 2027-01-01 — Adaptive opening, second-guess book and blended probabilities
+
+The selected configuration solved all 2,021 historical puzzles in 6,442 guesses, averaging 3.188 compared with 3.213 for milestone 3. The final 200 averaged 3.085. The full run still needs 76 fewer guesses to beat 3.15. See the [experiment matrix and paired results](2027-01-01-openings.md).
+
+Keep the baseline and selected configuration frozen and compare future puzzles from #2021 onward. Track both the mean and any loss. The retrospective interval includes zero savings, so a fresh comparison is important.
+
+### 2027-01-01 — Midgame simulations and SLATE
+
+The default uses SLATE and evaluates follow-up moves on large boards with three to five turns left. The answer model and exact endgame rules are unchanged. The full replay solved 2,021 of 2,021 puzzles at 3.213 guesses per game, saving 240 guesses against milestone 2. The final 200 averaged 3.160. See the [opening comparison and replay details](2027-01-01-search.md).
+
+Keep this configuration fixed for a fresh evaluation window. Track losses and fifth- and sixth-guess finishes alongside the mean. Compare SLATE with TARSE on the same new puzzles before reconsidering the opener.
+
+### 2026-12-31 — Adaptive answer probabilities
+
+The app uses a rolling 120-game mixture for unused curated words, repeats and new outside-list words. It considers every compatible legal word after the first guess. The fixed weights and original filter remain available through `milestone-1.json`. Use `mixture.json` to isolate the weighting change and `wide.json` for the selected settings.
+
+All three full runs solved 2,021 games. The production mean fell from 3.470 to 3.332 and the last 200 averaged 3.295. See the [paired results and probability checks](2026-12-31-probabilities.md). Follow-up work should compare the two adaptive filters on a new window and investigate the increase in six-turn finishes for curated debuts.
+
+### 2026-12-31 — Shared solver and exact endgames
+
+The app and full benchmark now use the same feedback, rare-word blending, weight and turn-budget rules. The production config includes the 0.1 multiplier for words outside the dated pool. Historical runs use puzzle dates, prior appearances and the current legal guess list. Quick runs remain approximations. The dashboard compares matching games and distinguishes a sixth-guess win from a loss.
+
+Normal-mode search optimizes solve-by-six probability, then expected attempts. It considers every legal guess with up to 14 candidates or two turns remaining. After NIGHT with BGGGG, it selects TAWAF with five turns left and an estimated 2.28 attempts remaining on the review fixture.
+
 ### `9783e6a` — 2026-03-26
 **feat: expand ALLOWED_WORDS from 12,953 to 14,855 via NYT bundle extraction**
 
@@ -49,6 +73,12 @@ Initial benchmark harness. Plays all historical Wordle games with configurable w
 ---
 
 ## Benchmark Runs
+
+### 2026-12-31 — Production policy, puzzles 1903–1952
+
+Ran `npm run benchmark -- --last=50` on the working tree based on `a76042d`. All 50 puzzles were solved, averaging 3.44 guesses. Three took two guesses, 25 took three, 20 took four, one took five and one took six.
+
+For a paired check, replayed the same games using the prior heuristic on boards with 3–14 candidates and at least three turns left, retaining the same dated weights and last-two-turn rules. Both solved 50/50. The heuristic averaged 3.46. Exact search saved a guess on PROVE and BUMPY and spent one extra on PEEVE. The other 47 scores tied. This small sample is a regression check. A broader comparison with dated dictionaries is still needed.
 
 ### 2026-03-26 — `9783e6a` (14,855 allowed words + production config)
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ANSWERS_BY_DATE } from '../src/lib/wordle/answersByDate';
-import { POSSIBLE_WORDS, ALLOWED_WORDS } from '../src/lib/wordlists';
+import { legalGuesses, puzzleCandidates } from '../src/lib/wordle/vocabulary';
 import { playGame } from './benchmark-engine';
 import { computeSummary } from './benchmark-stats';
 import type { WeightConfig, GameResult } from './benchmark-types';
@@ -14,8 +14,6 @@ const config: WeightConfig = {
 };
 
 test('full benchmark pipeline: 20 games, quick mode', () => {
-  const allCandidates = [...POSSIBLE_WORDS];
-  const allowedGuesses = Array.from(new Set([...ALLOWED_WORDS, ...POSSIBLE_WORDS]));
   const pastCounts = new Map<string, number>();
   const games: GameResult[] = [];
 
@@ -25,8 +23,8 @@ test('full benchmark pipeline: 20 games, quick mode', () => {
       answer,
       gameIndex: i,
       pastCounts: new Map(pastCounts),
-      allCandidates,
-      allowedGuesses,
+      allCandidates: puzzleCandidates(pastCounts),
+      allowedGuesses: legalGuesses,
       config,
       quick: true,
     });

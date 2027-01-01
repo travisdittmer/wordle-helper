@@ -1,0 +1,20 @@
+The English frequency bands in src/data/zipf.json are derived from
+Robyn Speer's wordfreq 3.1.1, https://github.com/rspeer/wordfreq
+Citation: https://doi.org/10.5281/zenodo.7199437
+The adapted data is licensed under CC BY-SA 4.0
+https://creativecommons.org/licenses/by-sa/4.0/
+
+Wordle Helper selected five-letter words from its legal dictionary, quantized
+English Zipf scores to quarter-point bins and omitted zero bins.
+
+Source credits from wordfreq include
+Google Books Ngram Viewer http://books.google.com/ngrams
+Google Books Syntactic Ngrams http://commondatastorage.googleapis.com/books/syntactic-ngrams/index.html
+Leeds Internet Corpus, University of Leeds http://corpus.leeds.ac.uk/list.html
+Wikipedia https://www.wikipedia.org/
+ParaCrawl https://paracrawl.eu/
+OPUS OpenSubtitles 2018 http://opus.nlpl.eu/OpenSubtitles.php
+OpenSubtitles https://www.opensubtitles.org/
+Freely available SUBTLEX data by Marc Brysbaert and colleagues
+http://crr.ugent.be/programs-data/subtitle-frequencies
+Twitter word usage statistics collected by wordfreq

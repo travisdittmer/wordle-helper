@@ -1,5 +1,6 @@
 import { feedbackPattern, Pattern } from './feedback';
-import { heuristicScore, buildFreqs } from './solver_fast';
+import { heuristicScore, buildFreqs, scoreGuessEntropy, scoreGuessWeightedEntropy } from './solver_fast';
+export { scoreGuessEntropy, scoreGuessWeightedEntropy };
 
 export type ScoreMode = 'entropy';
 
@@ -13,43 +14,6 @@ export type NextGuessOptions = {
   /** When candidates are <= this, prefer choosing an actual candidate (even if a probe has higher entropy). */
   finishThreshold?: number;
 };
-
-function entropyFromBucketWeights(totalWeight: number, bucketWeights: number[]): number {
-  // H = sum p * log2(1/p)
-  let h = 0;
-  for (const w of bucketWeights) {
-    const p = w / totalWeight;
-    if (p <= 0) continue;
-    h += p * Math.log2(1 / p);
-  }
-  return h;
-}
-
-export function scoreGuessEntropy(guess: string, candidates: readonly string[]): number {
-  // Back-compat: uniform weights.
-  const buckets = new Map<Pattern, number>();
-  for (const ans of candidates) {
-    const p = feedbackPattern(guess, ans);
-    buckets.set(p, (buckets.get(p) ?? 0) + 1);
-  }
-  return entropyFromBucketWeights(candidates.length, Array.from(buckets.values()));
-}
-
-export function scoreGuessWeightedEntropy(guess: string, candidates: readonly string[], weights: readonly number[]): number {
-  if (weights.length !== candidates.length) throw new Error('weights must match candidates length');
-  const buckets = new Map<Pattern, number>();
-  let total = 0;
-  for (let i = 0; i < candidates.length; i++) {
-    const ans = candidates[i];
-    const w = weights[i] ?? 0;
-    if (w <= 0) continue;
-    total += w;
-    const p = feedbackPattern(guess, ans);
-    buckets.set(p, (buckets.get(p) ?? 0) + w);
-  }
-  if (total <= 0) return 0;
-  return entropyFromBucketWeights(total, Array.from(buckets.values()));
-}
 
 export function bestNextGuess(opts: NextGuessOptions): { guess: string; score: number } {
   const { candidates, allowedGuesses, weights, finishThreshold = 15 } = opts;
