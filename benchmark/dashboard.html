@@ -156,7 +156,9 @@ function renderSummary(r) {
           <div>Opener <span>${r.config.adaptive ? 'Adaptive' : typeof r.config.opener === 'string' && /^[a-z]{5}$/.test(r.config.opener) ? r.config.opener.toUpperCase() : 'Automatic'}</span></div>
           <div>Book suggestions <span>${r.config.book && !r.quick ? 'On' : 'Off'}</span></div>
           <div>Midgame <span>${r.quick ? 'Quick approximation' : r.config.midgame === 'selective' ? 'Selective search' : r.config.midgame === 'balanced' ? 'Balanced search' : r.config.midgame === 'rollout' ? 'Survival-first search' : 'Information gain'}</span></div>
-          <div>Calibration <span>${r.config.calibration === 'blended' ? 'Blended' : r.config.calibration === 'frequency' ? 'Wordfreq + editorial' : r.config.calibration === 'editorial' ? 'Editorial' : 'Original'}</span></div>
+          <div>Family probes <span>${!r.config.families || r.quick ? 'Off' : r.config.families === 'focused' ? 'Focused' : 'On'}</span></div>
+          <div>Exact search at 15–22 <span>${r.config.expanded === 'early' ? '4+ turns left' : r.config.expanded ? 'On' : 'Off'}</span></div>
+          <div>Calibration <span>${r.config.calibration === 'adaptive-strength' ? 'Adaptive strength' : r.config.calibration === 'debuts' ? 'Outside-list debuts' : r.config.calibration === 'learned' ? 'Learned preferences' : r.config.calibration === 'blended' ? 'Blended' : r.config.calibration === 'frequency' ? 'Wordfreq + editorial' : r.config.calibration === 'editorial' ? 'Editorial' : 'Original'}</span></div>
           ${r.config.model === 'mixture-v1' ? `<div>Adaptive mixture · 120 prior games and SUBTLEX bands</div>
           <div>Rare answers join <span>${r.config.coverage === 'after-first' ? 'after the first guess' : 'at 20 main candidates'}</span></div>` : `
           <div>Past answer (once): <span>${r.config.pastAnswer.usedOnce}</span></div>

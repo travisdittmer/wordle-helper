@@ -30,9 +30,8 @@ function report(holdout: number) {
     const models = [
       puzzleWeights(past, pool, legalGuesses, i, FIXED_WEIGHT_CONFIG),
       puzzleWeights(past, pool, legalGuesses, i, { name: 'mixture', model: 'mixture-v1' }),
-      puzzleWeights(past, pool, legalGuesses, i, { name: 'editorial', model: 'mixture-v1', calibration: 'editorial' }),
-      puzzleWeights(past, pool, legalGuesses, i, { name: 'frequency', model: 'mixture-v1', calibration: 'frequency' }),
-      puzzleWeights(past, pool, legalGuesses, i, { name: 'blended', model: 'mixture-v1', calibration: 'blended' }),
+      ...(['editorial', 'frequency', 'blended', 'learned', 'debuts', 'adaptive-strength'] as const).map(calibration =>
+        puzzleWeights(past, pool, legalGuesses, i, { name: calibration, model: 'mixture-v1', calibration })),
     ];
     const scopes = ['All'];
     if (i >= ANSWERS_BY_DATE.length - holdout) scopes.push('Last ' + holdout);
@@ -41,13 +40,13 @@ function report(holdout: number) {
       for (const [m, weight] of models.entries()) {
         const scores = scoreDistribution(weight(words), j);
         for (const scope of scopes) {
-          const key = '| ' + scope + ' | ' + label + ' | ' + ['Fixed', 'Mixture', 'Editorial', 'Frequency', 'Blended'][m];
+          const key = '| ' + scope + ' | ' + label + ' | ' + ['Fixed', 'Mixture', 'Editorial', 'Frequency', 'Blended', 'Learned', 'Debuts', 'Adaptive strength'][m];
           if (!rows.has(key)) rows.set(key, []);
           rows.get(key)!.push(scores);
         }
       }
     }
-    // Evaluate both distributions over the same full vocabulary, independent
+    // Evaluate the distributions over the same full vocabulary, independent
     // of search shortlisting. Also check the actual boards after fixed clues.
     record('All legal words', legalGuesses);
     let board = createBoard(pool, legalGuesses, FIXED_WEIGHT_CONFIG);

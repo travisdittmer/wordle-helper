@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { recommend } from './engine';
+import { applyFeedback, createBoard, puzzleWeights, recommend } from './engine';
 import { feedbackCode, feedbackPattern } from './feedback';
 import { cacheReplayPatterns, searchMidgame } from './search';
+import { countsBefore } from './history';
+import { legalGuesses, puzzleCandidates } from './vocabulary';
 
 const family = ['night', 'sight', 'fight', 'light', 'tight', 'might', 'right'];
 const probes = ['flirt', 'snort', 'frost', 'slate', 'sting'];
@@ -38,8 +40,9 @@ test('numeric feedback agrees with readable clues including repeated letters', (
 });
 
 test('the opening applies only on an eligible board and falls back when unavailable', () => {
-  assert.equal(recommend({ ...board, turnsLeft: 6 }).guess, 'slate');
-  const reduced = { ...board, allowedGuesses: candidates, turnsLeft: 6 };
+  const strategy = { opener: 'slate', adaptive: true };
+  assert.equal(recommend({ ...board, strategy, turnsLeft: 6 }).guess, 'slate');
+  const reduced = { ...board, strategy, allowedGuesses: candidates, turnsLeft: 6 };
   assert.deepEqual(recommend(reduced), recommend({ ...reduced, strategy: {} }));
   const small = { candidates: family, allowedGuesses, weights: family.map(() => 1) };
   for (const turnsLeft of [6, 5, 3]) {
@@ -50,15 +53,48 @@ test('the opening applies only on an eligible board and falls back when unavaila
   }
 });
 
-test('the full midgame searches continuations and the quick benchmark retains its approximation', () => {
+test('expanded search can be limited to boards with four or more turns left', () => {
   for (const turnsLeft of [3, 4, 5]) {
-    const result = recommend({ ...board, turnsLeft });
+    const input = { ...board, turnsLeft };
+    const full = recommend({ ...input, strategy: { expanded: true } });
+    const early = recommend({ ...input, strategy: { expanded: 'early', midgame: 'selective' } });
+    assert.ok(full.expectedAttempts);
+    if (turnsLeft >= 4) assert.deepEqual(early, full);
+    else assert.equal(early.expectedAttempts, undefined);
+  }
+});
+
+test('the full midgame searches continuations and the quick benchmark retains its approximation', () => {
+  const strategy = { midgame: 'selective' } as const;
+  for (const turnsLeft of [3, 4, 5]) {
+    const result = recommend({ ...board, strategy, turnsLeft });
     assert.equal(result.guess, searchMidgame(candidates, board.weights, allowedGuesses, turnsLeft, 'selective'));
     assert.ok(Number.isFinite(result.score));
     assert.ok(!('expectedAttempts' in result));
-    assert.deepEqual(recommend({ ...board, turnsLeft, quick: true }),
+    assert.deepEqual(recommend({ ...board, strategy, turnsLeft, quick: true }),
       recommend({ ...board, turnsLeft, quick: true, strategy: {} }));
   }
+});
+
+test('large one-slot families use bounded search early and exact search with four turns', () => {
+  const candidates = legalGuesses.filter(word => word.endsWith('ight'));
+  const input = { candidates, weights: candidates.map(() => 1), allowedGuesses: [...candidates, 'bands', 'flirt'] };
+  assert.equal(recommend({ ...input, turnsLeft: 5 }).expectedAttempts, undefined);
+  assert.ok(recommend({ ...input, turnsLeft: 4 }).expectedAttempts);
+});
+
+test('focused probes change the shortlist for a family with significant probability', () => {
+  const past = countsBefore(46);
+  const pool = puzzleCandidates(past);
+  const { candidates } = applyFeedback(createBoard(pool, legalGuesses), {
+    guess: 'trace', pattern: feedbackPattern('trace', 'cluck'),
+  });
+  const weights = puzzleWeights(past, pool, legalGuesses, 46)(candidates);
+  const play = (families: boolean | 'focused') =>
+    searchMidgame(candidates, weights, legalGuesses, 5, 'selective', { families });
+  assert.equal(play(false), 'cuish');
+  assert.equal(play(true), 'choli');
+  assert.equal(play('focused'), 'choli');
 });
 
 test('feedback caching preserves changes in relative odds, turn budget and dictionary order', () => {

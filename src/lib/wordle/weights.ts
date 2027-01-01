@@ -19,12 +19,15 @@ export type SearchConfig = {
   opener?: string;
   adaptive?: boolean;
   book?: boolean;
+  expanded?: boolean | 'early';
+  families?: boolean | 'focused';
 };
+export type Calibration = 'editorial' | 'frequency' | 'blended' | 'learned' | 'debuts' | 'adaptive-strength';
 export type WeightConfig = (FixedWeightConfig | {
   name: string;
   model: 'mixture-v1';
   coverage?: 'after-first';
-  calibration?: 'editorial' | 'frequency' | 'blended';
+  calibration?: Calibration;
 }) & SearchConfig;
 
 export interface FixedWeightConfig {
@@ -63,6 +66,7 @@ export const DEFAULT_WEIGHT_CONFIG: WeightConfig = {
   adaptive: true,
   book: true,
   calibration: 'blended',
+  expanded: 'early',
 };
 
 export function computeWeights(

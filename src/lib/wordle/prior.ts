@@ -1,5 +1,7 @@
 import familiarity from '../../data/familiarity.json';
 import zipf from '../../data/zipf.json';
+import { learnDebuts, learnFamiliarity, learnPreferences } from './editorial';
+import type { Calibration } from './weights';
 
 const bands: Readonly<Record<string, number>> = familiarity;
 const frequencies: Readonly<Record<string, number>> = zipf;
@@ -30,8 +32,18 @@ export function fitPrior(
   history: readonly string[],
   curated: ReadonlySet<string>,
   allowed: readonly string[],
-  calibration?: 'editorial' | 'frequency' | 'blended',
+  calibration?: Calibration,
 ): Map<string, number> {
+  if (calibration === 'adaptive-strength') {
+    return learnFamiliarity(history, curated, fitPrior(history, curated, allowed, 'blended'), COMMON);
+  }
+  if (calibration === 'debuts') {
+    return learnDebuts(history, curated, fitPrior(history, curated, allowed, 'blended'));
+  }
+  if (calibration === 'learned') {
+    const prior = fitPrior(history, curated, allowed, 'blended');
+    return history.length < 500 ? prior : learnPreferences(history, curated, prior);
+  }
   if (calibration === 'blended') {
     // Retain the original prior while gathering evidence, then average the
     // two calibrations so a single language corpus cannot dominate the odds.

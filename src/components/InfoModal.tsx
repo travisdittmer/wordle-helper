@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
-import { EXACT_LIMIT } from '@/lib/wordle/endgame';
+import { EXACT_LIMIT, EXPANDED_LIMIT } from '@/lib/wordle/endgame';
 
 interface InfoModalProps {
   onClose: () => void;
@@ -77,9 +77,10 @@ export function InfoModal({ onClose }: InfoModalProps) {
             </p>
             <p className="mt-1 text-zinc-500 dark:text-zinc-400">
               With {EXACT_LIMIT} or fewer candidates or just two guesses left, the solver
-              checks which move gives you the best chance to win by guess six. Ties favor
-              fewer attempts on average. Estimates assume you follow the suggestions
-              and the answer is among the remaining candidates.
+              checks which move gives you the best chance to win by guess six. With four
+              or more guesses left, it can search up to {EXPANDED_LIMIT} candidates this way.
+              Ties favor fewer attempts on average. Forecasts assume optimal follow-up
+              guesses and an answer among the remaining candidates.
             </p>
           </div>
         </div>

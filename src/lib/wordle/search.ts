@@ -15,6 +15,35 @@ type Answer = { weight: number; index: number; patterns?: Uint8Array };
 type Move = { index: number; value: number };
 type Outcome = { cost: number; failed: number };
 
+// A one-letter family such as _IGHT can waste several guesses when each
+// candidate tests only its own initial. Look for legal probes that test
+// several alternatives. Score the actual colors to handle repeated letters.
+function familyProbes(answers: Answer[], allowed: readonly string[], focused: boolean) {
+  const threshold = focused ? answers.reduce((sum, a) => sum + a.weight, 0) * 0.08 : 0;
+  // At most 24 letters remain after the two most likely family members.
+  if (answers.length < 3 || (focused && answers[2].weight * 24 < threshold)) return [];
+  const byFrame = new Map<string, Answer[]>();
+  for (const answer of answers.slice(0, SCREEN_LIMIT)) {
+    const word = allowed[answer.index];
+    for (let i = 0; i < 5; i++) {
+      const frame = word.slice(0, i) + '_' + word.slice(i + 1);
+      const group = byFrame.get(frame);
+      if (group) group.push(answer);
+      else byFrame.set(frame, [answer]);
+    }
+  }
+  // Prioritize weight beyond the two easiest hits in each family.
+  const families = [...byFrame.values()].filter(group => group.length >= 3)
+    .map(group => ({ group, risk: group.slice(2).reduce((sum, a) => sum + a.weight, 0) }))
+    .filter(({ risk }) => risk >= threshold)
+    .sort((a, b) => b.risk - a.risk).slice(0, 4);
+  const probes = new Set<number>();
+  for (const { group } of families) {
+    for (const m of shortlist(group, allowed.keys(), 8, 2, allowed)) probes.add(m.index);
+  }
+  return [...probes];
+}
+
 // Outside the screen we only visit a fraction of all guess/answer pairs.
 function patternFor(answer: Answer, index: number, allowed: readonly string[]) {
   const column = answer.patterns;
@@ -90,6 +119,7 @@ export function searchMidgame(
     /** Offline opening-book construction searches substantially wider. */
     build?: (ranked: string[]) => void;
     suggestions?: readonly string[];
+    families?: boolean | 'focused';
   } = {},
 ) {
   if (candidates.length !== weights.length || !candidates.length || !allowed.length ||
@@ -114,6 +144,14 @@ export function searchMidgame(
   // Bound the screening cost for low-probability tails. The rollout below
   // always visits the full distribution, including rare and repeated answers.
   const root = shortlist(answers.slice(0, SCREEN_LIMIT), allowed.keys(), options.build ? 160 : 24, turns, allowed);
+  const splitters = options.families ? familyProbes(answers, allowed, options.families === 'focused') : [];
+  if (splitters.length) {
+    // Some splitters are too specialized for the current turn but become
+    // useful after a miss. Keep the rest available to simulated follow-ups.
+    for (const m of shortlist(answers, splitters, 4, turns, allowed)) {
+      if (!root.some(move => move.index === m.index)) root.push(m);
+    }
+  }
   for (const word of options.suggestions ?? []) {
     const index = indices.get(word);
     if (index !== undefined && !root.some(m => m.index === index) &&
@@ -125,6 +163,7 @@ export function searchMidgame(
     }
   }
   const probes = root.map(m => m.index);
+  probes.push(...splitters);
   const step = Math.max(1, Math.floor(allowed.length / (options.build ? 384 : 96)));
   for (let i = 0; i < allowed.length; i += step) probes.push(i);
 

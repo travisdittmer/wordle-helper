@@ -4,6 +4,12 @@ Tracks solver changes and benchmark results over time. Each entry records the gi
 
 ## Solver Versions
 
+### 2027-01-01 — Expanded exact search on early turns
+
+Milestone 5 solved 2,022 of 2,022 puzzles in 6,441 guesses, averaging 3.1855. Extending exact search to 22 candidates with at least four guesses left saved four guesses relative to milestone 4. The final 200 tied at 3.0900. The estimated advantage remains uncertain. Learned answer preferences and extra family probes remain experimental. See the [full comparison](2027-01-01-milestone-5.md).
+
+Freeze `milestone-4` and `exact-early` for a prospective check on puzzles #2022 through #2221. Compare paired scores, losses and six-guess finishes. The next search experiment should target crowded boards after two clues.
+
 ### 2027-01-01 — Adaptive opening, second-guess book and blended probabilities
 
 The selected configuration solved all 2,021 historical puzzles in 6,442 guesses, averaging 3.188 compared with 3.213 for milestone 3. The final 200 averaged 3.085. The full run still needs 76 fewer guesses to beat 3.15. See the [experiment matrix and paired results](2027-01-01-openings.md).

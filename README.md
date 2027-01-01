@@ -16,7 +16,7 @@ The solver compares eight openings using the current answer probabilities and a 
 
 On large boards with three to five turns left, the solver screens every legal guess against the 200 most likely answers. It then simulates continuations for up to 24 strong moves plus the eight likeliest answers, using the full remaining distribution. It minimizes expected guesses with a penalty for simulated losses. That penalty rises sharply with three turns left. Explore still ranks words by information gain.
 
-With 14 or fewer candidates, the solver considers every legal normal-mode guess, combines equivalent feedback patterns, and searches the remaining turns. It maximizes the estimated chance of solving by guess six, breaking ties by the fewest expected attempts. A loss uses all remaining attempts. Forecasts assume the current candidates, weights and optimal follow-up play. A probe can win this comparison even when it cannot be the answer.
+With 14 or fewer candidates, the solver considers every legal normal-mode guess, combines equivalent feedback patterns, and searches the remaining turns. With four or more turns left it extends this search to 22 candidates. For responsiveness, boards with five or more turns left and over 14 words sharing four fixed positions use bounded search instead. Exact search maximizes the estimated chance of solving by guess six, breaking ties by the fewest expected attempts. A loss uses all remaining attempts. Forecasts assume the current candidates, weights and optimal follow-up play. A probe can win this comparison even when it cannot be the answer.
 
 With two guesses left, the solver evaluates every legal guess at any board size. With one left, it chooses the most likely answer.
 
@@ -50,13 +50,26 @@ npm run benchmark:quick         # skip midgame simulations and use a shorter ent
 
 The app and benchmark share board filtering, weights and recommendations. Each replay uses answers known before that puzzle, including when running a subset. Previously unseen rare answers join the main pool only after their first appearance. Undated manual overrides apply only in the app. Replays use today's bundled legal guess list throughout, so they cannot reconstruct every historical dictionary. Benchmark averages count a loss as seven. Compare runs over the same puzzles in `benchmark/dashboard.html`.
 
+### Milestone 5 experiments
+
+The [milestone 5 comparison](benchmark/2027-01-01-milestone-5.md) covers learned preferences, targeted probes for similar words and expanded exact search. The local default matches `exact-early`. Reproduce the full comparison with the following commands and pass the printed result paths to `benchmark:compare`.
+
+```bash
+for config in milestone-4 learned debuts adaptive-strength families expanded exact-early m5-combined focused m5-targeted strength-early production
+do
+  npm run benchmark -- --workers=5 --config="benchmark/configs/$config.json"
+done
+npm run benchmark:compare -- baseline.json challenger.json --holdout=200
+npm run benchmark:priors -- --holdout=200
+```
+
 ### Opening book and probability experiments
 
 See the [milestone 4 report](benchmark/2027-01-01-openings.md) for the results. To reproduce individual experiments, replace the config filename with the corresponding name from the report.
 
 ```bash
 npm run benchmark -- --workers=5 --config=benchmark/configs/milestone-3.json
-npm run benchmark -- --workers=5 --config=benchmark/configs/production.json
+npm run benchmark -- --workers=5 --config=benchmark/configs/milestone-4.json
 npm run benchmark:compare -- baseline.json challenger.json --holdout=200
 npm run benchmark:priors -- --holdout=200
 ```

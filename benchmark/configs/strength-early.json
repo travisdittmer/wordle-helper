@@ -1,0 +1,11 @@
+{
+  "name": "strength-early",
+  "model": "mixture-v1",
+  "coverage": "after-first",
+  "midgame": "selective",
+  "opener": "slate",
+  "adaptive": true,
+  "book": true,
+  "calibration": "adaptive-strength",
+  "expanded": "early"
+}

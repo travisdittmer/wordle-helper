@@ -20,12 +20,14 @@ function loadConfig(configPath: string): WeightConfig {
   const config = JSON.parse(raw) as WeightConfig;
   if (!/^[a-z0-9_-]+$/i.test(config.name)) throw new Error('Invalid config name.');
   if (config.opener !== undefined && !legalGuesses.includes(config.opener)) throw new Error('Invalid opening guess.');
+  if (config.expanded !== undefined && typeof config.expanded !== 'boolean' && config.expanded !== 'early') throw new Error('Invalid exact search policy.');
+  if (config.families !== undefined && typeof config.families !== 'boolean' && config.families !== 'focused') throw new Error('Invalid family search policy.');
   for (const flag of [config.adaptive, config.book]) {
     if (flag !== undefined && typeof flag !== 'boolean') throw new Error('Invalid opening policy.');
   }
   if (config.midgame !== undefined && !['rollout', 'balanced', 'selective'].includes(config.midgame)) throw new Error('Unknown midgame policy.');
   if (config.model === 'mixture-v1') {
-    if (config.calibration !== undefined && !['editorial', 'frequency', 'blended'].includes(config.calibration)) throw new Error('Unknown prior calibration.');
+    if (config.calibration !== undefined && !['editorial', 'frequency', 'blended', 'learned', 'debuts', 'adaptive-strength'].includes(config.calibration)) throw new Error('Unknown prior calibration.');
     if (config.coverage !== undefined && config.coverage !== 'after-first') throw new Error('Unknown coverage.');
   } else if ((config.model && config.model !== 'fixed') || !config.pastAnswer || !config.frequencyWeightRange) {
     throw new Error('Unknown or incomplete weight configuration.');

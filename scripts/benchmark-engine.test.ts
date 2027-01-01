@@ -8,7 +8,9 @@ import milestoneOne from '../benchmark/configs/milestone-1.json';
 import wide from '../benchmark/configs/wide.json';
 import balanced from '../benchmark/configs/balanced-slate.json';
 import milestoneThree from '../benchmark/configs/milestone-3.json';
-import selected from '../benchmark/configs/blended-adaptive.json';
+import blended from '../benchmark/configs/blended-adaptive.json';
+import milestoneFour from '../benchmark/configs/milestone-4.json';
+import selected from '../benchmark/configs/exact-early.json';
 import production from '../benchmark/configs/production.json';
 
 const allCandidates = puzzleCandidates(new Map());
@@ -20,9 +22,10 @@ const defaultConfig = {
   seasonalBoostEnabled: true,
 };
 
-test('production matches the app and milestone 3 remains reproducible', () => {
+test('production matches the app and earlier milestones remain reproducible', () => {
   assert.deepEqual(production, DEFAULT_WEIGHT_CONFIG);
   assert.deepEqual({ ...selected, name: production.name }, production);
+  assert.deepEqual({ ...blended, name: milestoneFour.name }, milestoneFour);
   assert.deepEqual({ ...balanced, name: milestoneThree.name }, milestoneThree);
   assert.deepEqual({ ...wide, name: milestoneThree.name, opener: 'slate', midgame: 'balanced' }, milestoneThree);
   assert.deepEqual(milestoneOne, FIXED_WEIGHT_CONFIG);

@@ -5,7 +5,7 @@ import { puzzleDate } from './history';
 import { ANSWERS_BY_DATE } from './answersByDate';
 import { fitPrior } from './prior';
 import { filterCandidatesByFeedback } from './solver';
-import { EXACT_LIMIT } from './endgame';
+import { canExpand, exactEndgame, EXACT_LIMIT } from './endgame';
 import { searchMidgame } from './search';
 import { adaptiveOpening, bookMoves } from './openings';
 import { bestNextGuessHeuristic, scoreGuessWeightedEntropy } from './solver_fast';
@@ -127,6 +127,12 @@ export function recommend(options: {
   }
   const { candidates, weights, allowedGuesses } = input;
   if (candidates.length > EXACT_LIMIT && turnsLeft > 2) {
+    // With three turns left the exact win-first objective sometimes passes
+    // over a near-certain hit to protect very unlikely branches.
+    if (strategy.expanded && (strategy.expanded !== 'early' || turnsLeft >= 4)
+        && canExpand(candidates, turnsLeft)) {
+      return exactEndgame(candidates, weights, allowedGuesses, turnsLeft);
+    }
     let guess: string | undefined;
     if (turnsLeft === MAX_GUESSES) {
       if (strategy.adaptive) guess = adaptiveOpening(candidates, weights, allowedGuesses);
@@ -134,7 +140,8 @@ export function recommend(options: {
     } else if (turnsLeft < MAX_GUESSES && strategy.midgame && !quick) {
       const suggestions = strategy.book && turnsLeft === 5 && firstGuess
         ? bookMoves(firstGuess, candidates[0]) : undefined;
-      guess = searchMidgame(candidates, weights, allowedGuesses, turnsLeft, strategy.midgame, { suggestions });
+      guess = searchMidgame(candidates, weights, allowedGuesses, turnsLeft, strategy.midgame,
+        { suggestions, families: strategy.families });
     }
     if (guess) return { guess, score: scoreGuessWeightedEntropy(guess, candidates, weights) };
   }

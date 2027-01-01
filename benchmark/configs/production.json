@@ -6,5 +6,6 @@
   "opener": "slate",
   "adaptive": true,
   "book": true,
-  "calibration": "blended"
+  "calibration": "blended",
+  "expanded": "early"
 }

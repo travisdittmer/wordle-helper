@@ -73,7 +73,7 @@ test('wide search keeps every consistent word after the first clue', () => {
 
 test('new calibrations normalize even during long repeat streaks and keep unseen answers possible', () => {
   const words = ['raise', 'slate', 'cigar', 'mooch'];
-  for (const calibration of ['editorial', 'frequency', 'blended'] as const) {
+  for (const calibration of ['editorial', 'frequency', 'blended', 'learned', 'debuts', 'adaptive-strength'] as const) {
     for (const history of [[], Array<string>(600).fill('raise'), ANSWERS_BY_DATE.slice(0, 1800)]) {
       const prior = fitPrior(history, new Set(words.slice(0, 3)), words, calibration);
       near([...prior.values()].reduce((sum, p) => sum + p, 0), 1);
@@ -82,12 +82,31 @@ test('new calibrations normalize even during long repeat streaks and keep unseen
   }
 });
 
+test('learning redistributes probability only within the intended group', () => {
+  const history = ANSWERS_BY_DATE.slice(0, 1800);
+  const curated = new Set(puzzleCandidates(new Map()));
+  const seen = new Set(history);
+  const original = fitPrior(history, curated, legalGuesses, 'blended');
+  for (const mode of ['learned', 'debuts', 'adaptive-strength'] as const) {
+    const adjusted = fitPrior(history, curated, legalGuesses, mode);
+    let change = 0, delta = 0;
+    for (const [word, weight] of original) {
+      const diff = adjusted.get(word)! - weight;
+      if (seen.has(word) || curated.has(word) === (mode === 'debuts')) assert.equal(diff, 0);
+      change += Math.abs(diff);
+      delta += diff;
+    }
+    assert.ok(change > 0);
+    near(delta, 0);
+  }
+});
+
 test('each calibration conditions on exactly the available history prefix', () => {
   const day = 1750;
   const past = countsBefore(day);
   const pool = puzzleCandidates(past);
   const curated = new Set(puzzleCandidates(new Map()));
-  for (const calibration of ['editorial', 'frequency', 'blended'] as const) {
+  for (const calibration of ['editorial', 'frequency', 'blended', 'learned', 'debuts', 'adaptive-strength'] as const) {
     const expected = fitPrior(ANSWERS_BY_DATE.slice(0, day), curated, legalGuesses, calibration);
     const weights = puzzleWeights(past, pool, legalGuesses, day, { ...model, calibration });
     const survivors = [ANSWERS_BY_DATE[day], 'slate', 'apple', 'mooch'];

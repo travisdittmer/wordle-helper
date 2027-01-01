@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { feedbackPattern } from './feedback';
+import { exactEndgame, EXPANDED_LIMIT } from './endgame';
 import { applyFeedback, boardWeights, createBoard, recommend } from './engine';
 import { countsBefore, puzzleIndex } from './history';
 import { legalGuesses, puzzleCandidates } from './vocabulary';
@@ -56,6 +57,26 @@ test('finite-horizon decisions match exhaustive play for traps, duplicate letter
       }
     }
   }
+});
+
+test('expanded search matches exhaustive play for one-slot and mixed boards', () => {
+  const family = legalGuesses.filter(word => word.endsWith('ight'));
+  assert.equal(family.length, 15);
+  for (const candidates of [family, [...family, 'bills', 'pills', 'sills', 'cigar', 'aloof', 'allow', 'alley']]) {
+    const allowed = [...candidates, 'bands', 'flirt', 'shiny'];
+    const weights = candidates.map((_, i) => (i * 7) % 11 + 1);
+    const total = weights.reduce((a, b) => a + b);
+    const mass = new Map(candidates.map((word, i) => [word, weights[i]]));
+    for (const turns of [1, 2, 3]) {
+      const expected = exhaustive(candidates, allowed, mass, turns);
+      const result = exactEndgame(candidates, weights, allowed, turns);
+      assert.ok(expected.moves.includes(result.guess));
+      assert.ok(Math.abs(result.score - expected.won / total) < 1e-10);
+      assert.ok(Math.abs(result.expectedAttempts - expected.attempts / total) < 1e-10);
+    }
+  }
+  const over = legalGuesses.slice(0, EXPANDED_LIMIT + 1);
+  assert.throws(() => exactEndgame(over, over.map(() => 1), over, 4), /Invalid endgame/);
 });
 
 test('NIGHT trap searches all legal probes, then chooses a viable last guess', () => {

@@ -1,0 +1,11 @@
+{
+  "name": "exact-early",
+  "model": "mixture-v1",
+  "coverage": "after-first",
+  "midgame": "selective",
+  "opener": "slate",
+  "adaptive": true,
+  "book": true,
+  "calibration": "blended",
+  "expanded": "early"
+}
